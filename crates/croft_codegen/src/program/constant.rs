@@ -74,7 +74,10 @@ impl<'a> Generator<'a> {
                 if let Some(value) = (self.model.constant_setting(&found.context, &found.name))
                     .or_else(|| self.known_constant(&found.context, &constant.value, &ty))
                 {
-                    defines.push_str(&format!("#define {name} ({value}L)\n"));
+                    defines.push_str(&format!(
+                        "#define {name} ({})\n",
+                        defined_number(value, &ty)
+                    ));
                     continue;
                 }
             }
@@ -588,6 +591,20 @@ fn holds_sized_parts(ty: &Type) -> bool {
         Type::Option(item) => holds_sized_parts(item),
         Type::Result(value, error) => holds_sized_parts(value) || holds_sized_parts(error),
         _ => false,
+    }
+}
+
+/// A constant's known value as the number its `#define` gives. A whole
+/// number that fits a C `int` is written as one, as a literal in the code
+/// is, so on an 8-bit machine `x * STEP` with a narrow `x` is worked out
+/// in an `int` rather than a 32-bit `long`. Codegen widens arithmetic whose
+/// result may not fit an `int` from the constant's value, the same as
+/// for a literal. A `Decimal` is its smallest units, which are always
+/// worked out as a `croft_int`, so it stays a `long`.
+fn defined_number(value: i64, ty: &Type) -> String {
+    match ty {
+        Type::Int => c_number(value),
+        _ => format!("{value}L"),
     }
 }
 

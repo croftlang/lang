@@ -1,0 +1,9 @@
+[package]
+name = "whole_constants"
+
+[target.test]
+main = "whole.run"
+
+# SET is 400 here, in place of the 1 the code gives it.
+[target.test.constants]
+"whole.SET" = 400

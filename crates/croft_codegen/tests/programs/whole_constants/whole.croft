@@ -1,0 +1,42 @@
+// Whole-number constants that fit a C `int`, which the C gives as `int`s,
+// worked out with each other and with numbers passed in: past what an
+// `int` holds as well as inside it, below zero, and set by the target in
+// place of the value written here.
+module whole
+
+error WrongAnswer
+
+const SIDE: Int = 300
+const STEP: Int = 8
+const BELOW: Int = -5
+const WIDE: Int = 70000
+@export
+const SET: Int = 1
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+
+  Err(WrongAnswer)
+}
+
+// The sums with numbers passed in, so C works them out as the program
+// runs: `given` is 1000 and `small` is 3.
+fn work_out(given: Int, small: Int & Range(0, 10)): Result<Unit, WrongAnswer> {
+  check(given * SIDE == 300000)?
+  check(small * SIDE * SIDE == 270000)?
+  check(small * STEP == 24)?
+  check(small > BELOW && BELOW < small)?
+  check((small + SIDE) * 200 == 60600)
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  check(SIDE * SIDE == 90000)?
+  check(SET * SET == 160000)?
+  check(SIDE * STEP * STEP == 19200)?
+  check(BELOW * SIDE == -1500)?
+  check(WIDE - SIDE == 69700)?
+  check("abc".length() > BELOW)?
+  work_out(1000, 3)
+}
