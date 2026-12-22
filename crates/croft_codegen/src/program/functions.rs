@@ -10,6 +10,7 @@ use super::inference::{is_inferable, TooLong, TooLongPlace};
 use super::proven_ranges::Checking;
 
 use super::closure::CAPTURED_PARAMETER;
+use crate::function::range::Span;
 use crate::function::usage::computes_with;
 use crate::function::{Returns, Writer};
 use crate::names::{c_name, c_parameter};
@@ -364,6 +365,15 @@ impl<'a> Generator<'a> {
         prototypes.push(format!("{signature};"));
 
         let is_own = name == self.inside_name(found) && found.kind != SymbolKind::Constraint;
+
+        // A whole-number parameter with no `Range` of its own may have one
+        // from every call (see `program/inference.rs`).
+        let inferred: Vec<Option<Span>> = (ranges.iter().enumerate())
+            .map(|(index, range)| match is_own && range.is_none() {
+                true => self.inferred_range(found, index),
+                false => None,
+            })
+            .collect();
         let spawned = is_own && self.facts.spawned.contains(found);
         let task = is_own && (spawned || self.facts.stepped.contains(found));
 
@@ -376,6 +386,7 @@ impl<'a> Generator<'a> {
             .then(|| name.to_string());
         writer.bind_parameters(&parameters);
         writer.note_parameter_ranges(&parameters, &ranges);
+        writer.note_inferred_ranges(&parameters, &inferred);
         writer.note_parameter_lengths(&parameters, &constraints);
 
         let place = CheckPlace {
@@ -430,7 +441,11 @@ impl<'a> Generator<'a> {
         if !task {
             let read = |name: &str| body.is_some_and(|body| computes_with(body, name));
 
-            writer.narrow_parameters(&parameters, &ranges, read);
+            let either: Vec<Option<Span>> = (ranges.iter().zip(&inferred))
+                .map(|(range, inferred)| range.or(*inferred))
+                .collect();
+
+            writer.narrow_parameters(&parameters, &either, read);
         }
 
         let before = self.start_asking();

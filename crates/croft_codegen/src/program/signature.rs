@@ -244,6 +244,23 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
+    /// Records the values each whole-number parameter in `inferred` can be:
+    /// the range every call passes it a number inside. It isn't a `Range`
+    /// the program wrote, so a native given the parameter takes no narrow
+    /// type from it, which could then differ from target to target.
+    pub fn note_inferred_ranges(
+        &mut self,
+        parameters: &[(String, Type)],
+        inferred: &[Option<Span>],
+    ) {
+        for ((name, _), range) in parameters.iter().zip(inferred) {
+            if let Some(range) = range {
+                self.note_range(&c_parameter(name), *range);
+                self.inferred_parameters.insert(name.clone());
+            }
+        }
+    }
+
     /// Copies each whole-number parameter whose `Range`, in `ranges`, fits
     /// a narrower C type than `croft_int` into a local of that type (as
     /// `ranged_width` names it, narrow only where `int` has 16 bits), and
@@ -274,7 +291,10 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.line(format!("{variable} = {};", c_parameter(name)));
             self.bind(name, variable.clone(), Type::Int);
             self.note_range(&variable, range);
-            self.note_written_range(&variable, Some(range));
+
+            if !self.inferred_parameters.contains(name) {
+                self.note_written_range(&variable, Some(range));
+            }
         }
     }
 

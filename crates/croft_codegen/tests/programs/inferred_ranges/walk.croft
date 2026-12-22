@@ -1,0 +1,40 @@
+// Whole numbers given to functions whose parameters have no `Range`. When
+// every call passes a number whose range is known, the function works with
+// it as a number of that range, in an `int` on an 8-bit machine, and adds
+// and compares without 32-bit arithmetic. A parameter that's given a
+// number of any size is worked with in 32 bits. The numbers come from the
+// arguments, so they're only known while running.
+module walk
+
+import { to_int } from std.text
+import { max, min } from std.numbers
+import { arguments, print } from std.console
+
+// `from` moved towards `to` by at most `step`, without going past it.
+fn towards(from: Int, to: Int, step: Int): Int {
+  if from < to {
+    min(from + step, to)
+  }
+
+  if from > to {
+    max(from - step, to)
+  }
+
+  from
+}
+
+// Given numbers of any size, so worked out in 32 bits.
+fn further(from: Int, step: Int): Int {
+  from + step
+}
+
+fn run() {
+  let given = arguments()
+  let a = given.get(0).unwrap_or("0").to_int().unwrap_or(0)
+  let b = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+  let c = given.get(2).unwrap_or("0").to_int().unwrap_or(0)
+  let from: Int & Range(-1000, 1000) = a
+  let to: Int & Range(0, 2000) = b
+  let step: Int & Range(1, 4) = 3
+  print("{towards(from, to, step)} {towards(to, from, 2)} {further(c, b)}")
+}

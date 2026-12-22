@@ -105,6 +105,7 @@ impl<'a> Generator<'a> {
             return Err(too_long);
         }
 
+        self.ranges_broken.borrow_mut().clear();
         self.inferred_values.borrow_mut().clear();
         self.static_values.borrow_mut().clear();
         self.large_copies.borrow_mut().clear();
@@ -153,6 +154,10 @@ impl<'a> Generator<'a> {
             ],
             &mut prototypes,
         );
+
+        if let Some(broken) = self.inferred_ranges_broken() {
+            return Err(vec![broken]);
+        }
 
         let (check_prototypes, checks) = self.check_functions();
         let standard_natives = self.standard_natives();

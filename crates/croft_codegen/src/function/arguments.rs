@@ -65,13 +65,18 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Works out each argument for `function`, as `pass_all` does, and
     /// notes each string or `Bytes` given to a parameter whose size is
-    /// inferred from its calls, for the next round of `settle_sizes`.
+    /// inferred from its calls, for the next round of `settle_sizes`, and
+    /// the range of each whole number given to one whose range is.
     pub fn pass_to(
         &mut self,
         arguments: &[Argument],
         parameters: &[(String, Type)],
         function: &Resolved,
     ) -> Vec<String> {
+        if self.gen.infers_ranges(function) {
+            self.see_ranges(arguments, parameters, function);
+        }
+
         let measured =
             (self.gen.settling.get() && self.gen.infers_sizes(function)).then_some(function);
         let passed = self.pass_each(
@@ -82,6 +87,27 @@ impl<'g, 'a> Writer<'g, 'a> {
         );
 
         passed.into_iter().map(|(c, _)| c).collect()
+    }
+
+    /// Notes the range of each whole number a call passes to `function`,
+    /// or that it isn't known.
+    fn see_ranges(
+        &self,
+        arguments: &[Argument],
+        parameters: &[(String, Type)],
+        function: &Resolved,
+    ) {
+        let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
+        let values = self.ordered(arguments, &names);
+
+        for (index, ((_, ty), value)) in parameters.iter().zip(values).enumerate() {
+            if *ty != Type::Int {
+                continue;
+            }
+
+            let range = value.and_then(|value| self.range_of(value));
+            self.gen.see_argument_range(function, index, range);
+        }
     }
 
     /// Notes `given`, the type of what a call passes to the parameter at

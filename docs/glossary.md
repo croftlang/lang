@@ -604,6 +604,12 @@ own, from every value it can hold: a `let`, a temporary, a constant, or what
 a function gives back, whether it's exported or not. A parameter has none of
 its own, since it borrows what it's given. A `Length` written by hand always
 wins. When the compiler can't work a size out, it asks for a `Length`.
+A whole-number parameter with no `Range` gets the lowest and highest number
+its calls pass, when every call's number is known to be inside a range, so
+its arithmetic is worked out in 16 bits where that's enough. It's still an
+`Int` to the program. Only the parameters of an `@extern` function, a
+function used as a value, a task and a function taking a `Next` get none,
+since some of their calls can't be seen.
 
 ### Size hint
 A suggestion from `croft size` and the editor for a `Length` or `Range`
