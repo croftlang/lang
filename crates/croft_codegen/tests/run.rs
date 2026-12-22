@@ -7465,14 +7465,73 @@ const WHOLE_TEXT: [(&str, i32, &str); 33] = [
 /// A whole number whose `Range` fits 16 bits is turned into text by a
 /// runtime function that works in an `unsigned int`, with room for only as
 /// many characters as its `Range` can need. Any other is turned into text
-/// in 32 bits. Put in a string with room for every part, its digits are
-/// added straight onto the end of the string, and literal text is copied
-/// in through `croft_string_add`, so nothing goes through
-/// `croft_string_append`.
+/// in 32 bits. Each part of a string is made a string or a view of its own
+/// and appended through `croft_string_append`.
 #[test]
 fn turns_a_narrow_whole_number_into_text_in_16_bits() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/whole_text");
     let checked = generate(&source, "test", "whole_text");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    let natural = function_body(&program, "void digits_natural(");
+    assert!(
+        natural.contains("croft_u16_to_string((unsigned int) p_n, CROFT_OUT("),
+        "{natural}"
+    );
+    assert!(natural.contains("croft_text_5 "), "{natural}");
+
+    let signed = function_body(&program, "void digits_signed(");
+    assert!(
+        signed.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
+        "{signed}"
+    );
+    assert!(
+        signed.contains("croft_string_append(croft_string_view_from(\"[\", 1), CROFT_OUT("),
+        "{signed}"
+    );
+    assert!(signed.contains("croft_text_6 "), "{signed}");
+
+    let small = function_body(&program, "void digits_small(");
+    assert!(
+        small.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
+        "{small}"
+    );
+    assert!(small.contains("croft_text_2 "), "{small}");
+
+    for name in ["wide", "whole"] {
+        let body = function_body(&program, &format!("void digits_{name}("));
+        assert!(
+            body.contains("croft_int_to_string(p_n, CROFT_OUT("),
+            "{body}"
+        );
+        assert!(!body.contains("16_to_string"), "{body}");
+    }
+
+    let run = function_body(&program, "void digits_run(");
+    assert!(
+        run.contains("croft_u16_to_string((unsigned int) v_frames, CROFT_OUT("),
+        "{run}"
+    );
+    assert!(!run.contains("croft_int_to_string"), "{run}");
+
+    for added in ["croft_string_add", "16_append", "CROFT_END"] {
+        assert!(!program.contains(added), "{added} in\n{program}");
+    }
+
+    runs_whole_text_cases(&checked);
+    fs::remove_dir_all(checked).ok();
+}
+
+/// On a target whose `optimise` is `"speed"`, a string with room for every
+/// part has a 16-bit number's digits added straight onto its end, and its
+/// literal text copied in through `croft_string_add`, so nothing goes
+/// through `croft_string_append`. A number turned into text on its own has
+/// its digits added to an empty string. It prints what the `test` target
+/// prints.
+#[test]
+fn adds_text_and_narrow_numbers_onto_a_string_when_built_for_speed() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/whole_text");
+    let checked = generate(&source, "fast", "whole_text_fast");
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
     let natural = function_body(&program, "void digits_natural(");
@@ -7521,13 +7580,20 @@ fn turns_a_narrow_whole_number_into_text_in_16_bits() {
     );
     assert!(!run.contains("croft_int_to_string"), "{run}");
     assert!(!run.contains("croft_string_view_from(\"Frame \""), "{run}");
+    assert!(!program.contains("16_to_string"), "{program}");
 
+    runs_whole_text_cases(&checked);
+    fs::remove_dir_all(checked).ok();
+}
+
+/// Builds the `whole_text` C in `checked` and runs every case of
+/// `WHOLE_TEXT` on it, when there's a C compiler.
+fn runs_whole_text_cases(checked: &Path) {
     if !has_c_compiler() {
-        fs::remove_dir_all(checked).ok();
         return;
     }
 
-    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+    let built = compile(checked, &["croft_runtime.c", "program.c", "-o", "program"]);
 
     assert!(
         built.status.success(),
@@ -7553,8 +7619,6 @@ fn turns_a_narrow_whole_number_into_text_in_16_bits() {
             "{arguments}"
         );
     }
-
-    fs::remove_dir_all(checked).ok();
 }
 
 /// The cases of the `lambda_ranges` program, the same as its z88dk test

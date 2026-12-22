@@ -237,6 +237,8 @@ void croft_string_pad(croft_string_view text, croft_int width, croft_string_view
 croft_string_view croft_string_line(croft_string_view text, croft_length *at);
 int croft_string_compare(croft_string_view a, croft_string_view b);
 void croft_int_to_string(croft_int value, char *out, croft_length *length, croft_length capacity);
+void croft_u16_to_string(unsigned int value, char *out, croft_length *length, croft_length capacity);
+void croft_i16_to_string(int value, char *out, croft_length *length, croft_length capacity);
 void croft_string_add(const char *text, croft_length count, char *out, croft_length *length);
 void croft_u16_append(unsigned int value, char *out, croft_length *length);
 void croft_i16_append(int value, char *out, croft_length *length);
