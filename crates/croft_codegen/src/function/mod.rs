@@ -153,6 +153,10 @@ pub struct Writer<'g, 'a> {
     /// What the function was seen to give back: its result type, with the
     /// bounds of every value written to `out`.
     pub(crate) returned: Option<Type>,
+    /// For a whole-number result, the lowest and highest number written to
+    /// `out` so far, or `Some(None)` once one was written whose range isn't
+    /// known. `None` while nothing has been.
+    pub(crate) given_back: Option<Option<range::Span>>,
     /// Temporaries that keep what was first written to them until the
     /// function returns, so a string can be borrowed from one.
     pub(crate) stable: HashSet<String>,
@@ -281,6 +285,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             views: HashSet::new(),
             bounded: HashMap::new(),
             returned: None,
+            given_back: None,
             stable: HashSet::new(),
             changing: Vec::new(),
             handed: Vec::new(),

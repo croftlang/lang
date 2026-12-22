@@ -1,0 +1,36 @@
+// Whole numbers given back by functions whose results have no `Range`.
+// When every number a body can give back is known, a caller knows the
+// result keeps to them as it would to a `Range`, so a `let` with a `Range`
+// they fit needs no check. A result worked out from a number of any size
+// is still checked. The numbers come from the arguments, so they're only
+// known while running.
+module pictures
+
+import { to_int } from std.text
+import { arguments, print } from std.console
+
+const STANDING: Int = 3
+const STRIDING: Int = 9
+
+// The picture for `walked` pixels: striding every other 8.
+fn picture(walked: Int): Int {
+  if walked & 8 != 0 {
+    STRIDING
+  }
+
+  STANDING
+}
+
+// One more than `n`, which can be any number.
+fn next(n: Int): Int {
+  n + 1
+}
+
+fn run() {
+  let given = arguments()
+  let a = given.get(0).unwrap_or("0").to_int().unwrap_or(0)
+  let walked: Int & Range(0, 100) = a
+  let shown: Int & Range(0, 15) = picture(walked)
+  let after: Int & Range(0, 15) = next(a)
+  print("{shown} {after}")
+}

@@ -14,6 +14,11 @@
 //! ranges from bounds the program checks, so a call can't pass anything
 //! outside it. A parameter whose range is still changing after a few
 //! rounds, or a program whose sizes never settle, gets none.
+//!
+//! Such a function's whole-number result with no `Range` gets the lowest
+//! and highest of every number its body gives back, so a caller knows them
+//! as it would a `Range`: a native given the result needs no check, and a
+//! `let` with a `Range` it fits needs none either.
 
 use std::collections::{HashMap, HashSet};
 
@@ -36,6 +41,10 @@ const GIVE_UP_AFTER: usize = 10;
 /// The most rounds `settle_sizes` writes, besides one for each call in the
 /// program's longest chain of calls.
 const MOST_ROUNDS: usize = 16;
+
+/// Where a function's inferred result range is kept among its parameters'
+/// (`Inferred::ranges`), after any place a parameter can have.
+pub const RESULT: usize = usize::MAX;
 
 /// Why a `let` that `set` changes keeps the shared size.
 pub const SET_FROM_ITSELF: &str = "set from itself in a loop";
@@ -339,7 +348,8 @@ impl<'a> Generator<'a> {
     }
 
     /// Notes `given`, the range of a whole number passed to the parameter at
-    /// `index` of `function`, or nothing when it isn't known. While sizes
+    /// `index` of `function` (or given back, at `RESULT`), or nothing when
+    /// it isn't known. While sizes
     /// settle, it's kept for the next round. Once they have, every call
     /// must pass a number inside the range the parameter was given, which
     /// `check_inferred_ranges` makes sure of.
@@ -380,6 +390,17 @@ impl<'a> Generator<'a> {
         let broken = self.ranges_broken.borrow();
         let (function, index) = broken.first()?;
 
+        if *index == RESULT {
+            return Some(TargetError {
+                message: format!(
+                    "internal error: `{}` gives back a number outside the range Croft worked \
+                     out for its result",
+                    function.name
+                ),
+                span: None,
+            });
+        }
+
         Some(TargetError {
             message: format!(
                 "internal error: a call to `{}` passes its parameter {} a number outside \
@@ -407,6 +428,25 @@ impl<'a> Generator<'a> {
         let parameters = self.parameters_of(function);
 
         !(parameters.iter()).any(|(_, ty)| matches!(ty, Type::Next(_)))
+    }
+
+    /// Whether `function`'s whole-number result with no `Range` gets the
+    /// range of every number its body can give back: one whose parameters
+    /// get ranges from their calls (`infers_ranges`), as every call to it
+    /// is in sight. The range is kept as its parameters' are, at `RESULT`.
+    pub fn infers_result_range(&self, function: &Resolved) -> bool {
+        self.infers_ranges(function)
+            && self.declared_result_of(function) == Type::Int
+            && self.result_range(function).is_none()
+    }
+
+    /// The numbers a call to `function` can give back, worked out from its
+    /// body (`infers_result_range`), when they're known and settled.
+    pub fn inferred_result_range(&self, function: &Resolved) -> Option<Values> {
+        match self.infers_result_range(function) {
+            true => self.inferred_range(function, RESULT),
+            false => None,
+        }
     }
 
     /// The range every call passes the whole-number parameter at `index` of

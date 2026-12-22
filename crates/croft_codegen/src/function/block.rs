@@ -418,6 +418,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             if let Some((_, ty)) = self.lookup(&name) {
                 self.note_result("(*out)", &ty);
             }
+
+            // Its `set`s aren't followed, so the numbers it can be aren't known.
+            if matches!(self.returns, Returns::Value(Type::Int)) {
+                self.given_back = Some(None);
+            }
         }
 
         (self.at, self.copy_advice, self.copy_what) = outer_at;

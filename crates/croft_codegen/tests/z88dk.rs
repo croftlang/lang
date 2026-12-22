@@ -37,9 +37,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use cases::{
-    ARITHMETIC, BYTE_INDEX_ENDS, BYTE_ITEMS, CONSTRAINT_VIEWS, LAMBDA_RANGES, LET_SIZES,
-    LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS, NARROW_PARAMETERS, PROGRAMS,
-    PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, WHOLE_TEXT,
+    ARITHMETIC, BYTE_INDEX_ENDS, BYTE_ITEMS, CONSTRAINT_VIEWS, INFERRED_RESULTS, LAMBDA_RANGES,
+    LET_SIZES, LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS, NARROW_PARAMETERS,
+    PROGRAMS, PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, WHOLE_TEXT,
 };
 use support::{check_program, check_program_for, compile, generate, has_c_compiler};
 
@@ -505,6 +505,14 @@ fn keeps_a_set_let_in_the_size_its_length_gives_where_int_has_16_bits() {
 #[test]
 fn keeps_a_result_in_its_range_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("result_ranges", &RESULT_RANGES);
+}
+
+/// A result with no `Range` keeps to the numbers its body gives back, and
+/// gives the same answers and stops with the same messages where `int` has
+/// 16 bits as on the desktop.
+#[test]
+fn knows_the_numbers_a_result_can_be_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("inferred_results", &INFERRED_RESULTS);
 }
 
 /// A function leaves out the `Range` checks its calls proved, and gives
