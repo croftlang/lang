@@ -3209,6 +3209,45 @@ fn leaves_out_checks_every_call_is_known_to_keep() {
     fs::remove_dir_all(checked).ok();
 }
 
+/// A value `croft check` worked out and found keeps its constraints isn't
+/// checked again while the program runs: a result given back at the end
+/// or by a guard, a field given one in a copy, and `exit`'s code. zsdcc
+/// warned that each such check could never fail. The same places given a
+/// value worked out while the program runs are still checked.
+#[test]
+fn leaves_out_checks_of_values_known_to_keep_their_constraints() {
+    run_program("known_results");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/known_results");
+    let checked = generate(&source, "test", "known_results_c");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    for known in [
+        "void spots_edge(",
+        "void spots_side(",
+        "void spots_to_edge(",
+        "void spots_run(",
+    ] {
+        let body = function_body(&program, known);
+        assert!(!body.contains("must satisfy"), "{body}");
+        assert!(!body.contains("croft_check_"), "{body}");
+    }
+
+    let far = function_body(&program, "void spots_far(");
+    assert!(
+        far.contains("far: the result must satisfy Range(0, 255)"),
+        "{far}"
+    );
+
+    let moved = function_body(&program, "void spots_moved(");
+    assert!(
+        moved.contains("Spot: x must satisfy Range(0, 255)"),
+        "{moved}"
+    );
+
+    fs::remove_dir_all(checked).ok();
+}
+
 /// A `let` with no type given a call whose result has a `Range`, a port
 /// operation's as well as a function's, takes that `Range` when nothing
 /// `set`s it, so multiplying it needs no check that the answer fits in 32
@@ -7136,10 +7175,13 @@ fn leaves_out_range_checks_every_call_proves() {
         assert!(program.contains(kept), "program.c lacks {kept}");
     }
 
+    // `capped`'s guards give back numbers known to keep its `Range`, so
+    // only its last line is checked, in place.
     for inlined in [
         "range_proven_halved",
         "rest_proven_second",
         "proven_tripled",
+        "result_proven_capped",
     ] {
         assert!(
             !program.contains(&format!("croft_check_{inlined}")),
@@ -7147,14 +7189,8 @@ fn leaves_out_range_checks_every_call_proves() {
         );
     }
 
-    // A check three places call stays a function of its own.
-    assert_eq!(
-        program
-            .matches("croft_check_result_proven_capped((*out));")
-            .count(),
-        3,
-        "{program}"
-    );
+    let capped = function_body(&program, "void proven_capped(");
+    assert_eq!(capped.matches("CROFT_CHECK(").count(), 1, "{capped}");
 
     if !has_c_compiler() {
         fs::remove_dir_all(checked).ok();

@@ -8,7 +8,7 @@ use croft_syntax::ast::{ConstraintUse, ExprKind};
 use super::constraints::{CheckPlace, Checked};
 use super::proven_ranges::Checking;
 use crate::function::usage::computes_with;
-use crate::function::{Returns, Writer};
+use crate::function::{given_back, kept_result, Returns, Writer};
 use crate::names::{c_name, c_parameter};
 use crate::Generator;
 
@@ -153,6 +153,8 @@ impl<'a> Generator<'a> {
                 });
 
                 if let Some(body) = &operation.body {
+                    writer.result_kept =
+                        kept_result(port, expected.result_constraints, expected.result_type);
                     writer.result_check = self.result_check(
                         &function,
                         &place,
@@ -166,7 +168,7 @@ impl<'a> Generator<'a> {
                     let value = writer
                         .growing_into(length, |writer| writer.value_into("(*out)", body, &result));
 
-                    writer.check_result(&value, &result);
+                    writer.check_result(&value, &result, given_back(body));
                 }
 
                 out.push_str(&writer.finish(&signature));

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, Expr, ExprKind, Statement};
+use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind, Statement, TypeExpr};
 
 use super::range::{narrowed, Span};
 use super::{has_contents_constraint, usage, Returns, Writer};
@@ -593,7 +593,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             let result = result.clone();
             let mark = self.temps_mark();
             self.block_into(statements, "(*out)", &result);
-            self.check_result("(*out)", &result);
+            self.check_result("(*out)", &result, last_value(statements));
             self.line("return;");
             self.release_since(mark);
         } else {
@@ -605,14 +605,32 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// Checks `value`, the value of type `ty` the function gives back,
-    /// against its result's constraints, when it has any.
-    pub fn check_result(&mut self, value: &str, ty: &Type) {
+    /// against its result's constraints, when it has any. `given` is the
+    /// expression it was worked out from, when there's one: a value
+    /// `croft check` worked out and found keeps them all, such as `WIDTH -
+    /// 8` for `Range(0, 255)`, needs no check while the program runs.
+    pub fn check_result(&mut self, value: &str, ty: &Type, given: Option<&Expr>) {
         let Some(check) = self.result_check.clone() else {
             return;
         };
 
+        if given.is_some_and(|given| self.keeps_result(given)) {
+            return;
+        }
+
         let passed = self.pass(value.to_string(), ty);
         self.line(format!("{check}({passed});"));
+    }
+
+    /// Whether `croft check` worked out `given`, a value the function gives
+    /// back, and found it keeps every constraint on the result.
+    fn keeps_result(&self, given: &Expr) -> bool {
+        let Some((owner, constraints)) = &self.result_kept else {
+            return false;
+        };
+
+        (constraints.iter())
+            .all(|used| (self.gen.model).known_to_keep(&self.context, given, owner, used))
     }
 
     /// Whether a block ends in a step, such as an `if` or a loop,
@@ -679,6 +697,41 @@ pub(super) fn is_plain_read(c: &str) -> bool {
     match fields.strip_prefix('.') {
         Some(fields) => fields.split('.').all(is_name),
         None => fields.is_empty(),
+    }
+}
+
+/// The result's constraints, written on `owner`, that a value given back
+/// can be known to keep, for `Writer::result_kept`: none when there are
+/// none, or when the result's type has constraints of its own inside, such
+/// as `List<Int & Range(0, 9)>`, which are always checked.
+pub fn kept_result(
+    owner: &Resolved,
+    constraints: &[ConstraintUse],
+    written: Option<&TypeExpr>,
+) -> Option<(Resolved, Vec<ConstraintUse>)> {
+    if constraints.is_empty() || written.is_some_and(has_contents_constraint) {
+        return None;
+    }
+
+    Some((owner.clone(), constraints.to_vec()))
+}
+
+/// The value a body or block gives back, as written: its last line, inside
+/// any blocks it's in. A block ending in a step, a `let` or a guard gives
+/// none.
+pub fn given_back(value: &Expr) -> Option<&Expr> {
+    match &value.kind {
+        ExprKind::Block(statements) => last_value(statements),
+        ExprKind::If(..) | ExprKind::Loop(..) | ExprKind::Break => None,
+        _ => Some(value),
+    }
+}
+
+/// The value the block of `statements` gives back, as `given_back` says.
+fn last_value(statements: &[Statement]) -> Option<&Expr> {
+    match statements.last() {
+        Some(Statement::Expr(value)) => given_back(value),
+        _ => None,
     }
 }
 

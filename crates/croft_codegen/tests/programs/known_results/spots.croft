@@ -1,0 +1,64 @@
+// Values `croft check` works out and finds keep their constraints, so
+// nothing checks them again while the program runs: a result given back,
+// at the end or by a guard, a field given one in a copy, and `exit`'s
+// code. The same places given values worked out while it runs are still
+// checked.
+module spots
+
+import { arguments, exit } from std.console
+
+error WrongAnswer
+
+const WIDTH: Int = 240
+
+struct Spot {
+  x: Int & Range(0, 255)
+  y: Int
+}
+
+fn edge(): Int & Range(0, 255) {
+  WIDTH - 8
+}
+
+fn side(left: Bool): Int & Range(0, 255) {
+  if left {
+    8
+  }
+
+  WIDTH - 8
+}
+
+fn far(extra: Int): Int & Range(0, 255) {
+  WIDTH + extra
+}
+
+fn to_edge(spot: Spot): Spot {
+  { ..spot, x: WIDTH - 8 }
+}
+
+fn moved(spot: Spot, by: Int): Spot {
+  { ..spot, x: spot.x + by }
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+
+  Err(WrongAnswer)
+}
+
+@io
+fn run(): Result<Unit, WrongAnswer> {
+  let given = arguments().length()
+  check(edge() == 232)?
+  check(side(true) == 8 && side(false) == 232)?
+  check(far(given) == 240)?
+
+  let spot = to_edge(Spot { x: 1, y: 2 })
+  check(spot.x == 232 && spot.y == 2)?
+  check(moved(spot, given).x == 232)?
+
+  exit(0)
+  Ok(Unit)
+}

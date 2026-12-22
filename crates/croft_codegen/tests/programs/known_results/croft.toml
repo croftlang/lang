@@ -1,0 +1,5 @@
+[package]
+name = "known_results"
+
+[target.test]
+main = "spots.run"

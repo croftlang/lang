@@ -45,6 +45,20 @@ fn main() {
 }
 ";
 
+/// A program with a check left to run time: `greet` gives back a name it's
+/// given, which `croft check` doesn't work out.
+const GREETING: &str = "\
+import { print } from std.console
+
+fn greet(name: String): String & Length(0, 12) {
+  name
+}
+
+fn main() {
+  print(greet(\"Hello, World\"))
+}
+";
+
 /// A program whose `main` fails, so it exits with 1.
 const FAILING: &str = "\
 module shop
@@ -476,7 +490,7 @@ fn says_which_signal_stopped_the_program() {
 /// turns it off, so an old list never sits beside C it doesn't match.
 #[test]
 fn writes_the_short_codes_only_while_the_target_asks_for_them() {
-    let folder = project("short_codes", HELLO);
+    let folder = project("short_codes", GREETING);
     let listing = folder.join("target/croft/desktop/errors.txt");
 
     fs::write(

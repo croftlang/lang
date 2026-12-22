@@ -304,7 +304,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let parameters = self.gen.operation_parameters(port, name);
         let passed = self.pass_any_length(arguments, &parameters);
-        let passed = self.check_builtin_arguments(port, name, &parameters, passed);
+        let passed = self.check_builtin_arguments(port, name, arguments, &parameters, passed);
 
         match name {
             "print_error" => self.call_into("croft_console_print_error", passed, ty),
@@ -322,11 +322,14 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Checks the arguments of an operation the runtime supplies against its
     /// parameters' constraints, as an adapter's operation does, when checks
     /// are on. Each number is kept in a temporary first, so it is worked out
-    /// once. Gives back what to pass to the runtime.
+    /// once. Gives back what to pass to the runtime. A call whose every
+    /// argument with constraints is one `croft check` worked out and found
+    /// keeps them, such as `exit(0)`, has nothing to check.
     fn check_builtin_arguments(
         &mut self,
         port: &Resolved,
         name: &str,
+        arguments: &[Argument],
         parameters: &[(String, Type)],
         mut passed: Vec<String>,
     ) -> Vec<String> {
@@ -337,6 +340,23 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         if operation.parameters.iter().all(|(_, _, c)| c.is_empty()) {
+            return passed;
+        }
+
+        let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
+        let values = self.ordered(arguments, &names);
+
+        let known =
+            (operation.parameters.iter().zip(&values)).all(|((_, _, constraints), value)| {
+                constraints.is_empty()
+                    || value.is_some_and(|value| {
+                        (constraints.iter()).all(|used| {
+                            (self.gen.model).known_to_keep(&self.context, value, port, used)
+                        })
+                    })
+            });
+
+        if known {
             return passed;
         }
 

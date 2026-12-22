@@ -12,7 +12,7 @@ use super::proven_ranges::Checking;
 use super::closure::CAPTURED_PARAMETER;
 use crate::function::range::Span;
 use crate::function::usage::computes_with;
-use crate::function::{Returns, Writer};
+use crate::function::{given_back, kept_result, Returns, Writer};
 use crate::names::{c_name, c_parameter};
 use crate::types::bounds::{is_bytes, is_string};
 use crate::value_sizes::SizeSource;
@@ -153,6 +153,7 @@ impl<'a> Generator<'a> {
         writer.note_parameter_ranges(&parameters, &ranges);
         writer.note_parameter_lengths(&parameters, &constraints);
 
+        writer.result_kept = kept_result(signature, return_constraints, return_written);
         writer.result_check = self.result_check(
             &c_name(signature),
             &place,
@@ -165,7 +166,7 @@ impl<'a> Generator<'a> {
         let value =
             writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
 
-        writer.check_result(&value, &result);
+        writer.check_result(&value, &result, given_back(body));
 
         let code = writer.finish(&written);
         let prototype = format!("{written};");
@@ -451,6 +452,7 @@ impl<'a> Generator<'a> {
         let before = self.start_asking();
 
         if let Some(body) = body {
+            writer.result_kept = kept_result(found, return_constraints, result_written);
             writer.result_check =
                 self.result_check(name, &place, &result, return_constraints, result_written);
 
@@ -464,7 +466,7 @@ impl<'a> Generator<'a> {
             let value =
                 writer.growing_into(length, |writer| writer.value_into("(*out)", body, &result));
 
-            writer.check_result(&value, &result);
+            writer.check_result(&value, &result, given_back(body));
         }
 
         writer.wait_for_tasks();

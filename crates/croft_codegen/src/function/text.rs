@@ -214,14 +214,9 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Writes `value` into field `field` of `owner` at `place`: by
     /// assignment, or through `store_text` or `store_bytes` when it is kept
-    /// in its own size.
-    pub fn write_field(&mut self, owner: Option<&Resolved>, place: &str, field: &str, value: &str) {
-        self.write_given_field(owner, place, field, value, None);
-    }
-
-    /// `write_field` for `value` worked out from `given`, the expression
-    /// written for the field, whose values, when they're known, may show
-    /// that it needs no check to fit the field.
+    /// in its own size. `given` is the expression written for the field,
+    /// when there's one, whose values, when they're known, may show that
+    /// it needs no check to fit the field.
     pub fn write_given_field(
         &mut self,
         owner: Option<&Resolved>,
