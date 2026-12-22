@@ -80,7 +80,7 @@ fn finds_a_call_inside_a_lambda() {
 fn reports_a_circle_through_a_parameter_constraint() {
     let source = dungeon(
         "fn halve(n: Int & Halves): Int { n / 2 }\n\
-         @constraint fn Halves(n: Int): Bool { halve(n) >= 0 }",
+         @constraint\nfn Halves(n: Int): Bool { halve(n) >= 0 }",
     );
 
     assert_error(
@@ -96,7 +96,7 @@ fn reports_a_circle_through_a_value_made_with_a_field_constraint() {
     let source = dungeon(
         "fn spot(x: Int): Spot { Spot { x } }\n\
          struct Spot { x: Int & Near }\n\
-         @constraint fn Near(x: Int): Bool { spot(x - 1).x < 10 }",
+         @constraint\nfn Near(x: Int): Bool { spot(x - 1).x < 10 }",
     );
 
     assert_error(
@@ -111,7 +111,7 @@ fn reports_a_circle_through_a_value_made_with_a_field_constraint() {
 fn reports_a_circle_through_a_variant_made_with_a_field_constraint() {
     let source = dungeon(
         "enum Shape {\n  Dot(x: Int & Fine)\n  Empty\n}\n\
-         @constraint fn Fine(x: Int): Bool { x < 3 || make(x - 1) == Shape.Empty }\n\
+         @constraint\nfn Fine(x: Int): Bool { x < 3 || make(x - 1) == Shape.Empty }\n\
          fn make(x: Int): Shape { Shape.Dot(x: x) }",
     );
 
@@ -163,10 +163,10 @@ fn reports_a_function_without_end_that_a_constant_calls_at_the_function() {
 #[test]
 fn names_a_function_from_another_context_in_full() {
     let source = "module front\n\
-                  @export fn ping(n: Int): Int { back.pong(n) }\n\
+                  @export\nfn ping(n: Int): Int { back.pong(n) }\n\
                   \n\
                   module back\n\
-                  @export fn pong(n: Int): Int { front.ping(n) }\n\
+                  @export\nfn pong(n: Int): Int { front.ping(n) }\n\
                   ";
 
     assert_error(

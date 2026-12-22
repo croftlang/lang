@@ -4,17 +4,17 @@
 use super::{check_files, errors};
 
 /// A context that exports a value and an enum for another to fill generics with.
-const WARD: &str = "module ward\n@export error Beds { count: Int }\n@export enum Room {\nSingle\nShared(beds: Int)\n}\n";
+const WARD: &str = "module ward\n@export\nerror Beds { count: Int }\n@export\nenum Room {\nSingle\nShared(beds: Int)\n}\n";
 
 /// A context that fills its own generic values with `WARD`'s types, then
 /// runs `body` in a function that gives back an `Int`.
 fn front(body: &str) -> String {
     format!(
-        "module front\nimport {{ Beds, Room }} from ward\n@export \
+        "module front\nimport {{ Beds, Room }} from ward\n@export\n\
          struct Pair<A, B> {{ first: A, second: B }}\n\
-         struct Box<T> {{ item: T }}\n@export \
-         fn made(count: Int): Pair<Beds, Int> {{ Pair {{ first: Beds {{ count: count }}, second: 1 }} }}\n@export \
-         fn total(pair: Pair<Beds, Int>): Int {{ pair.first.count + pair.second }}\n@export \
+         struct Box<T> {{ item: T }}\n@export\n\
+         fn made(count: Int): Pair<Beds, Int> {{ Pair {{ first: Beds {{ count: count }}, second: 1 }} }}\n@export\n\
+         fn total(pair: Pair<Beds, Int>): Int {{ pair.first.count + pair.second }}\n@export\n\
          fn beds(): Int {{\n{body}\n}}\n"
     )
 }
@@ -52,7 +52,7 @@ fn copies_matches_and_nests_instances_filled_with_imported_types() {
 
 #[test]
 fn passes_instances_filled_with_imported_types_between_contexts() {
-    let back = "module back\nimport { made, total } from front\n@export fn counted(): Int {\nlet pair = made(2)\ntotal(pair) + pair.first.count\n}\n";
+    let back = "module back\nimport { made, total } from front\n@export\nfn counted(): Int {\nlet pair = made(2)\ntotal(pair) + pair.first.count\n}\n";
 
     let hospital = "module hospital\nimport { Pair } from front\nimport { Beds } from ward\n fn run(): Unit {\nlet pair: Pair<Beds, Int> = Pair { first: Beds { count: 7 }, second: 1 }\nUnit\n} \n";
 

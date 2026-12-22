@@ -250,8 +250,9 @@ impl Parser {
     }
 
     /// The decorators before a declaration, `@export` or `@name(arguments)`,
-    /// on the lines above it or in front of it on its own line. Each may be
-    /// written once. A comment above the first is the declaration's doc.
+    /// on their own lines above it. Several may share a line, separated by
+    /// commas: `@export, @io`. Each may be written once. A comment above
+    /// the first is the declaration's doc.
     pub(super) fn parse_decorators(&mut self) -> ParseResult<Vec<Decorator>> {
         let mut decorators: Vec<Decorator> = Vec::new();
         let doc = self.doc();
@@ -303,7 +304,13 @@ impl Parser {
                 return Err(Diagnostic::new(message, name.span));
             }
 
-            decorators.push(Decorator { name, arguments });
+            let decorator = Decorator { name, arguments };
+            self.end_decorator(&decorator)?;
+            decorators.push(decorator);
+        }
+
+        if let Some(error) = self.decorators_on_declaration_line(&decorators) {
+            return Err(error);
         }
 
         if !decorators.is_empty() && self.doc().is_empty() {
@@ -311,6 +318,122 @@ impl Parser {
         }
 
         Ok(decorators)
+    }
+
+    /// Reads what ends a decorator: a comma before another on the same
+    /// line, or a new line. A decorator straight after another on its line
+    /// is missing the comma between them, as fields would be.
+    fn end_decorator(&mut self, decorator: &Decorator) -> ParseResult<()> {
+        if self.check(&TokenKind::Comma) {
+            let comma = self.span();
+            self.advance();
+
+            if !self.check(&TokenKind::At) {
+                let example = match decorator.name.name.as_str() {
+                    "io" => "@export, @io".to_string(),
+                    _ => format!("{}, @io", decorator.text()),
+                };
+
+                let message = format!(
+                    "`{},` needs another decorator after it on the same line, such as `{example}`",
+                    decorator.text()
+                );
+                return Err(Diagnostic::new(message, comma));
+            }
+
+            if self.peek().newline_before {
+                let next = match &self.peek_nth(1).kind {
+                    TokenKind::Identifier(name) => format!("@{name}"),
+                    _ => "@io".to_string(),
+                };
+
+                let message = format!(
+                    "decorators on separate lines need no comma: take it off `{},`, or write \
+                     `{}, {next}` on one line",
+                    decorator.text(),
+                    decorator.text()
+                );
+                return Err(Diagnostic::new(message, comma));
+            }
+
+            return Ok(());
+        }
+
+        // The old `@io @signature` is told about `signature` instead.
+        let old_signature =
+            matches!(&self.peek_nth(1).kind, TokenKind::Identifier(name) if name == "signature");
+
+        if self.check(&TokenKind::At) && !self.peek().newline_before && !old_signature {
+            self.missing_comma = Some(self.span());
+
+            let message = match self.line_with_comma() {
+                Some(line) => {
+                    format!("decorators on the same line are separated by commas: `{line}`")
+                }
+                None => "decorators on the same line are separated by commas".to_string(),
+            };
+
+            return Err(Diagnostic::new(message, self.span()));
+        }
+
+        Ok(())
+    }
+
+    /// The error for decorators written on the same line as the declaration
+    /// they're on, as in `@export fn total()`, showing them on their own.
+    fn decorators_on_declaration_line(&self, decorators: &[Decorator]) -> Option<Diagnostic> {
+        let next = self.peek();
+
+        if decorators.is_empty() || next.newline_before || next.kind == TokenKind::EndOfFile {
+            return None;
+        }
+
+        let written: Vec<String> = (decorators.iter())
+            .filter(|d| d.name.span.line == next.span.line)
+            .map(Decorator::text)
+            .collect();
+
+        let declaration = self.declaration_start();
+
+        let message = match written.as_slice() {
+            [one] => format!("`{one}` goes on its own line above {declaration}"),
+            _ => format!(
+                "decorators go on their own line above {declaration}, separated by commas: `{}`",
+                written.join(", ")
+            ),
+        };
+
+        Some(Diagnostic::new(message, next.span))
+    }
+
+    /// How the declaration at the next token starts, in backticks, such as
+    /// `` `fn total` `` or `` `let mut count` ``, or "the declaration" when
+    /// it doesn't start with a word and a name.
+    fn declaration_start(&self) -> String {
+        let mut words: Vec<String> = Vec::new();
+        let mut at = self.position;
+
+        while let Some(token) = self.tokens.get(at) {
+            if at > self.position && token.newline_before {
+                break;
+            }
+
+            let word = match &token.kind {
+                TokenKind::Keyword(keyword) => keyword.as_str().to_string(),
+                TokenKind::Identifier(name) => name.clone(),
+                _ => break,
+            };
+
+            let is_name = matches!(token.kind, TokenKind::Identifier(_)) && !words.is_empty();
+            words.push(word);
+            at += 1;
+
+            if is_name && !(words.len() == 2 && words[1] == "mut") {
+                return format!("`{}`", words.join(" "));
+            }
+        }
+
+        "the declaration".to_string()
     }
 
     /// The error for the old `@signature fn Handler(...)` at `at`, showing
@@ -321,12 +444,17 @@ impl Parser {
         let mut start = self.position;
 
         // Skip any decorators still to come, such as the `@io` of
-        // `@signature @io`, with their arguments.
+        // `@signature, @io`, with their arguments and commas.
         while self
             .tokens
             .get(start)
-            .is_some_and(|t| t.kind == TokenKind::At)
+            .is_some_and(|t| matches!(t.kind, TokenKind::At | TokenKind::Comma))
         {
+            if self.tokens[start].kind == TokenKind::Comma {
+                start += 1;
+                continue;
+            }
+
             start += 2;
 
             if self
@@ -375,7 +503,7 @@ impl Parser {
 
         let message = format!(
             "`constraint` was removed from Croft: a constraint is a function the checker \
-             calls, so write `@constraint fn {written}: Bool {{ ... }}`"
+             calls, so write `fn {written}: Bool {{ ... }}` with `@constraint` on the line above"
         );
 
         Diagnostic::new(message, self.span())

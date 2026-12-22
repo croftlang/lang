@@ -168,7 +168,7 @@ fn a_constant_set_twice_is_an_error() {
 
 /// A second context exporting its own `COLUMNS`.
 const PANEL: &str = "module panel
-\n@export const COLUMNS: Int = 20
+\n@export\nconst COLUMNS: Int = 20
 ";
 
 #[test]

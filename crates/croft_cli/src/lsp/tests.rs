@@ -64,7 +64,7 @@ fn hover_shows_a_functions_signature_and_doc() {
 fn hover_shows_a_named_signature_with_its_decorators() {
     let original = std::fs::read_to_string(snake().join("snake/game.croft")).unwrap();
     let text = format!(
-        "{original}\n// Counts something up.\n@export @io\nsignature Ticker(count: Int): Int\n\n\
+        "{original}\n// Counts something up.\n@export, @io\nsignature Ticker(count: Int): Int\n\n\
          fn ticked(ticker: Ticker): Int {{\n  1\n}}\n"
     );
     let (session, path) = checked("snake/game.croft", Some(&text));
@@ -429,8 +429,9 @@ fn a_built_in_constraint_or_function_says_what_it_does() {
 
     let hover = hover_at(state, &path, "body: List<Position> & Length", "Length");
     assert!(
-        hover
-            .contains("@constraint fn Length(items: String or List<T>, low: Int, high: Int): Bool"),
+        hover.contains(
+            "@constraint\nfn Length(items: String or List<T>, low: Int, high: Int): Bool"
+        ),
         "{hover}"
     );
     assert!(
@@ -441,7 +442,7 @@ fn a_built_in_constraint_or_function_says_what_it_does() {
 
     let hover = hover_at(state, &path, "growing: Int & Range(0, 9)", "Range");
     assert!(
-        hover.contains("@constraint fn Range(number: Number, low: Number, high: Number): Bool"),
+        hover.contains("@constraint\nfn Range(number: Number, low: Number, high: Number): Bool"),
         "{hover}"
     );
 
@@ -1222,7 +1223,8 @@ fn restock(count: Int & AtLeast(1)): Bool {
 fn a_named_argument_to_a_constraint_shows_its_parameter() {
     let source = "module stock
 
-@constraint fn Between(number: Int, low: Int, high: Int): Bool { number >= low && number <= high }
+@constraint
+fn Between(number: Int, low: Int, high: Int): Bool { number >= low && number <= high }
 
 struct Shelf {
     count: Int & Between(high: 9, low: 1)
@@ -1245,7 +1247,7 @@ struct Shelf {
 
     let found = found_at(state, &path, line, "low:").expect("low is found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
-    assert_eq!(span.line, 3, "the constraint's line");
+    assert_eq!(span.line, 4, "the constraint's line");
 
     let hover = hover_at(state, &path, "size: Int & Range(", "low:");
     assert!(hover.contains("```croft\nlow: Number\n```"), "{hover}");
@@ -1385,14 +1387,14 @@ fn priced(): std.collections.Map<String, std.numbers.Decimal<2>> { [\"tea\": 1.2
 /// does where it's used, and goes to itself.
 #[test]
 fn a_variant_where_it_is_declared_shows_the_variant() {
-    let source = "module shop\n    @export enum Direction { North, South }\n\n    enum Discount {\n        Plain\n        // Off by a share.\n        Sale(percent: Int & Range(1, 90))\n    }\n\n    \
+    let source = "module shop\n    @export\n    enum Direction { North, South }\n\n    enum Discount {\n        Plain\n        // Off by a share.\n        Sale(percent: Int & Range(1, 90))\n    }\n\n    \
                   fn first(): Discount { Discount.Plain }\n";
 
     let (session, folder) = scratch("variant-declarations", &[("shop.croft", source)]);
     let path = folder.0.join("shop.croft");
     let state = session.project_for(&path).expect("checked");
 
-    let hover = hover_at(state, &path, "@export enum Direction", "South");
+    let hover = hover_at(state, &path, "enum Direction", "South");
     assert!(
         hover.contains("*A variant of `Direction` in `shop`*"),
         "{hover}"
@@ -1413,7 +1415,7 @@ fn a_variant_where_it_is_declared_shows_the_variant() {
 
     let found = found_at(state, &path, "Sale(percent", "Sale").expect("found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
-    assert_eq!((span.line, span.column), (7, 9));
+    assert_eq!((span.line, span.column), (8, 9));
 }
 
 /// A port's operations and their parameters, where they're declared.
@@ -1453,7 +1455,7 @@ fn port_operations_and_parameters_where_they_are_declared() {
 /// parameter and goes to it.
 #[test]
 fn calls_from_and_contract_names_show_what_they_name() {
-    let clinic = "module clinic\n\n    error Overdosed\n    @constraint fn Overdose(mg: Int, most: Int): Bool { mg <= most }\n\n    @export\n    fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n";
+    let clinic = "module clinic\n\n    error Overdosed\n    @constraint\n    fn Overdose(mg: Int, most: Int): Bool { mg <= most }\n\n    @export\n    fn give(mg: Int & Overdose(4000) or Overdosed): Result<Int, Overdosed> { mg }\n";
     let source =
         "module ward\n import { FileError } from std.files\n@io\nfn run(): Unit {\n   Unit\n} \n";
 
@@ -1474,7 +1476,7 @@ fn calls_from_and_contract_names_show_what_they_name() {
 
     let found = found_at(state, &clinic, "mg: Int & Overdose(4000)", "mg").expect("mg is found");
     let (span, _) = lookup::definition(state, &found).expect("a definition");
-    assert_eq!((span.line, span.column), (7, 13));
+    assert_eq!((span.line, span.column), (8, 13));
 }
 
 /// `debug` and `debug_stop` show what they do, and completion offers them.
@@ -2318,9 +2320,9 @@ fn project_with_a_package() -> (PathBuf, PathBuf) {
 
     let files = [
         ("money/croft.toml", "[package]\nname = \"money\"\n"),
-        ("money/pricing.croft", "module pricing\n\n  @export fn price(count: Int): Int { count * 5 }\n"),
+        ("money/pricing.croft", "module pricing\n\n  @export\nfn price(count: Int): Int { count * 5 }\n"),
         ("shop/croft.toml", "[package]\nname = \"shop\"\n\n[dependencies]\nmoney = { path = \"../money\" }\n\n[target.desktop]\n"),
-        ("shop/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export fn total(): Int { price(3) }\n"),
+        ("shop/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export\nfn total(): Int { price(3) }\n"),
         ("shop/shop.croft", "import { total } from till\n\n@io\nfn run(): Unit {\n let pence = total()\n} \n"),
     ];
 
@@ -2364,9 +2366,9 @@ fn package_with_an_example() -> (PathBuf, PathBuf) {
 
     let files = [
         ("croft.toml", "[package]\nname = \"money\"\n"),
-        ("pricing.croft", "module pricing\n\n  @export fn price(count: Int): Int { count * 5 }\n"),
+        ("pricing.croft", "module pricing\n\n  @export\nfn price(count: Int): Int { count * 5 }\n"),
         ("examples/demo/croft.toml", "[package]\nname = \"demo\"\n\n[dependencies]\nmoney = { path = \"../..\" }\n\n[target.desktop]\n"),
-        ("examples/demo/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export fn total(): Int { price(3) }\n"),
+        ("examples/demo/till.croft", "module till\n\nimport { price } from money.pricing\n\n@export\nfn total(): Int { price(3) }\n"),
         ("examples/demo/demo.croft", "import { total } from till\n\n@io\nfn run(): Unit {\n let pence = total()\n} \n"),
     ];
 

@@ -9,8 +9,8 @@ fn shop(extra: &str) -> String {
     format!(
         "module shop\n\
          error Closed {{}}\n\
-         @constraint fn Small(count: Int): Bool {{ count < 10 }}\n\
-         @constraint fn Below(count: Int, most: Int): Bool {{ count < most }}\n\
+         @constraint\nfn Small(count: Int): Bool {{ count < 10 }}\n\
+         @constraint\nfn Below(count: Int, most: Int): Bool {{ count < most }}\n\
          {extra}\n"
     )
 }

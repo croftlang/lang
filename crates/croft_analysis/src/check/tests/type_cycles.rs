@@ -199,10 +199,10 @@ fn reports_a_generic_value_that_holds_itself() {
 #[test]
 fn reports_a_circle_across_contexts() {
     let source = "module wards\n\
-                    @export struct Ward { beds: List<beds.Bed> & Length(0, 16) }\n\
+                    @export\nstruct Ward { beds: List<beds.Bed> & Length(0, 16) }\n\
                   \n\
                   module beds\n\
-                    @export struct Bed { ward: Option<wards.Ward> }\n\
+                    @export\nstruct Bed { ward: Option<wards.Ward> }\n\
                   ";
 
     assert_error(

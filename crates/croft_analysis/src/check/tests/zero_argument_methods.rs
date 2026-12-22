@@ -104,7 +104,7 @@ fn a_record_field_named_like_a_built_in_method_is_still_a_field() {
 fn a_known_length_is_worked_out_through_the_brackets() {
     assert_error(
         &shop(
-            " @constraint fn FXs(xs: List<Int>): Bool { !xs.is_empty() }\n\n fn f(xs: List<Int> & FXs): Int { xs.length() }\n \
+            " @constraint\nfn FXs(xs: List<Int>): Bool { !xs.is_empty() }\n\n fn f(xs: List<Int> & FXs): Int { xs.length() }\n \
              fn g(): Int { f([]) }",
         ),
         "`f` is given `[]` for `xs`, which breaks `FXs`",

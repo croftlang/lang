@@ -330,7 +330,7 @@ fn reads_a_file_without_a_header_line_as_the_root_module() {
 #[test]
 fn reads_export_decorators() {
     let file = parse_ok(
-        "module fares\n\n// A fare.\n@export\nstruct Fare { pence: Int }\n@export fn free(): Fare { Fare { pence: 0 } }\nconst HIDDEN: Int = 1\n",
+        "module fares\n\n// A fare.\n@export\nstruct Fare { pence: Int }\n@export\nfn free(): Fare { Fare { pence: 0 } }\nconst HIDDEN: Int = 1\n",
     );
     let module = only_context(&file);
     let exported: Vec<String> = (module.items.iter())
@@ -386,7 +386,7 @@ fn explains_how_modules_and_decorators_are_written() {
         "`@export` takes no arguments"
     );
     assert_eq!(
-        parse_error("module fares\n@export @export\nfn run() { Unit }\n"),
+        parse_error("module fares\n@export, @export\nfn run() { Unit }\n"),
         "`@export` is written twice here"
     );
     assert_eq!(
@@ -536,7 +536,7 @@ fn explains_a_body_written_after_equals() {
         "a body goes in braces straight after the signature, with no `=`: `fn f(): Int & Range(1, 9) { ... }`"
     );
     assert_eq!(
-        parse_error("module shipping\n@constraint fn Even(n: Int): Bool = n % 2 == 0\n"),
+        parse_error("module shipping\n@constraint\nfn Even(n: Int): Bool = n % 2 == 0\n"),
         "a body goes in braces straight after the signature, with no `=`: `fn Even(...): Bool { ... }`"
     );
 }
@@ -629,14 +629,14 @@ fn reads_a_removed_word_as_a_name() {
 fn explains_the_old_constraint_declaration() {
     assert_eq!(
         parse_error("module shipping\nconstraint Even(n: Int) { n % 2 == 0 }\n"),
-        "`constraint` was removed from Croft: a constraint is a function the checker calls, so write `@constraint fn Even(n: Int): Bool { ... }`"
+        "`constraint` was removed from Croft: a constraint is a function the checker calls, so write `fn Even(n: Int): Bool { ... }` with `@constraint` on the line above"
     );
 
     assert_eq!(
         parse_error(
             "module shipping\n@export\nconstraint Between(n: Int,\n  low: Int & Range(0, 9), high: Int) = n >= low && n <= high\n"
         ),
-        "`constraint` was removed from Croft: a constraint is a function the checker calls, so write `@constraint fn Between(n: Int, low: Int & Range(0, 9), high: Int): Bool { ... }`"
+        "`constraint` was removed from Croft: a constraint is a function the checker calls, so write `fn Between(n: Int, low: Int & Range(0, 9), high: Int): Bool { ... }` with `@constraint` on the line above"
     );
 
     parse_ok("module shipping\nstruct Rule { constraint: Int }\nfn constraint(constraint: Int): Int { let checked = constraint\n checked }\n");

@@ -22,6 +22,19 @@ pub struct Decorator {
     pub arguments: Vec<Expr>,
 }
 
+impl Decorator {
+    /// The decorator as written: `@io`, or `@adapter(console.print)`.
+    pub fn text(&self) -> String {
+        if self.arguments.is_empty() {
+            return format!("@{}", self.name.name);
+        }
+
+        let arguments: Vec<String> = self.arguments.iter().map(Expr::text).collect();
+
+        format!("@{}({})", self.name.name, arguments.join(", "))
+    }
+}
+
 /// One declaration inside a module.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ContextItem {

@@ -76,7 +76,7 @@ fn imports_an_extern_function_only_when_it_is_exported() {
         errors(&ledger("@extern")),
         ["module `ledger` doesn't export `add`"]
     );
-    assert_eq!(errors(&ledger("@export @extern")), Vec::<String>::new());
+    assert_eq!(errors(&ledger("@export, @extern")), Vec::<String>::new());
 }
 
 #[test]

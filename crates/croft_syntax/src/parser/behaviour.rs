@@ -228,7 +228,8 @@ impl Parser {
             .collect();
 
         let written = written.join(", ");
-        let form = format!("`@constraint fn {name}({written}): Bool {{ ... }}`");
+        let form =
+            format!("`fn {name}({written}): Bool {{ ... }}` with `@constraint` on the line above");
 
         for decorator in decorators {
             let reason = match decorator.name.name.as_str() {
@@ -279,7 +280,7 @@ impl Parser {
         if parameters.is_empty() {
             let message = format!(
                 "constraint function `{name}` takes the value it checks as its first \
-                 parameter, as in `@constraint fn {name}(value: Int): Bool {{ ... }}`"
+                 parameter, as in `fn {name}(value: Int): Bool {{ ... }}` with `@constraint` above it"
             );
 
             return Err(Diagnostic::new(message, function.name.span));

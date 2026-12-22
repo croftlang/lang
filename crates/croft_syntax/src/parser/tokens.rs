@@ -182,7 +182,7 @@ impl Parser {
 
     /// The line the next token is on, with a comma written before it, or
     /// nothing when the line is too long to quote.
-    fn line_with_comma(&self) -> Option<String> {
+    pub(super) fn line_with_comma(&self) -> Option<String> {
         let span = self.span();
         let line = self
             .source
