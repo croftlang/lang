@@ -1124,17 +1124,20 @@ fn louder(channel: Int): Int { channel + 1 }
         (integer)))))
 
 ================================================================================
-A named signature is a function with no body and @signature
+A named signature is a fn line with signature in place of fn and no body
 ================================================================================
 
 module site
 
-@signature
-fn Handler(request: Request): Response
+signature Handler(request: Request): Response
 
+@export
 @io
-@signature
-fn Logged(request: Request): Response
+signature Logged(request: Request): Response & Length(0, 4)
+
+signature Step<T>(item: T, next: Next<Handler>): T
+
+signature Tick()
 
 --------------------------------------------------------------------------------
 
@@ -1142,32 +1145,57 @@ fn Logged(request: Request): Response
   (module_header
     (path
       (identifier)))
+  (signature_declaration
+    (type_identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier))))
+    (type
+      (type_identifier)))
   (decorated_declaration
     (decorator
       (identifier))
-    (function_declaration
-      (identifier)
+    (decorator
+      (identifier))
+    (signature_declaration
+      (type_identifier)
       (parameters
         (parameter
           (identifier)
           (type
             (type_identifier))))
       (type
-        (type_identifier))))
-  (decorated_declaration
-    (decorator
-      (identifier))
-    (decorator
-      (identifier))
-    (function_declaration
-      (identifier)
-      (parameters
-        (parameter
-          (identifier)
-          (type
-            (type_identifier))))
-      (type
-        (type_identifier)))))
+        (type_identifier))
+      (constraints
+        (constraint_use
+          (path
+            (identifier))
+          (arguments
+            (integer)
+            (integer))))))
+  (signature_declaration
+    (type_identifier)
+    (type_parameters
+      (type_identifier))
+    (parameters
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (type
+          (type_identifier)
+          (type_arguments
+            (type
+              (type_identifier))))))
+    (type
+      (type_identifier)))
+  (signature_declaration
+    (type_identifier)
+    (parameters)))
 
 ================================================================================
 A Float can end in an exponent

@@ -86,7 +86,7 @@
       ]
     },
     "decorators": {
-      "comment": "`@export`, `@extern`, `@io`, `@port`, `@task`, `@signature` or `@adapter(snake.tile)` on the line above a declaration. Its arguments are highlighted as code.",
+      "comment": "`@export`, `@extern`, `@io`, `@port`, `@task` or `@adapter(snake.tile)` on the line above a declaration. Its arguments are highlighted as code.",
       "match": "(@)\\s*([A-Za-z_]\\w*)",
       "name": "meta.decorator.croft",
       "captures": {
@@ -117,6 +117,14 @@
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.function.croft" }
+          }
+        },
+        {
+          "comment": "signature Handler(request: Request): Response, a named signature. The word is only special where a declaration starts, so it's a name elsewhere.",
+          "match": "^\\s*(signature)\\s+([A-Z]\\w*)",
+          "captures": {
+            "1": { "name": "storage.type.croft" },
+            "2": { "name": "entity.name.type.croft" }
           }
         },
         {

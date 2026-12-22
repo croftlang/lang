@@ -84,6 +84,7 @@
   "constraint"
   "invariant"
   "fn"
+  "signature"
   "channel"
   "let"
   "mut"
@@ -97,7 +98,7 @@
 
 (break_expression) @keyword
 
-; Decorators: `@export`, `@extern`, `@io`, `@port`, `@task`, `@signature` and
+; Decorators: `@export`, `@extern`, `@io`, `@port`, `@task` and
 ; `@adapter(snake.tile)`. The arguments are highlighted like any other code.
 (decorator "@" @attribute)
 (decorator name: (identifier) @attribute)

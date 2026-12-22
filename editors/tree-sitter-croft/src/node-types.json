@@ -1257,6 +1257,10 @@
             "named": true
           },
           {
+            "type": "signature_declaration",
+            "named": true
+          },
+          {
             "type": "struct_declaration",
             "named": true
           }
@@ -3661,6 +3665,62 @@
     "fields": {}
   },
   {
+    "type": "signature_declaration",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      },
+      "parameters": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "parameters",
+            "named": true
+          }
+        ]
+      },
+      "return_constraints": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "constraints",
+            "named": true
+          }
+        ]
+      },
+      "return_type": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      },
+      "type_parameters": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "type_parameters",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "source_file",
     "named": true,
     "root": true,
@@ -3707,6 +3767,10 @@
         },
         {
           "type": "module_header",
+          "named": true
+        },
+        {
+          "type": "signature_declaration",
           "named": true
         },
         {
@@ -4422,6 +4486,10 @@
   },
   {
     "type": "or",
+    "named": false
+  },
+  {
+    "type": "signature",
     "named": false
   },
   {
