@@ -3907,11 +3907,11 @@ fn works_out_whole_numbers_in_32_bits() {
     for line in [
         "croft_i16 v_small;",
         "croft_u16 v_big;",
-        "CROFT_CHECK((p_a >= -1000L && p_a <= 1000L), \"ranged_let: let small must satisfy Range(-1000, 1000)\");\n    v_small = p_a;",
+        "CROFT_CHECK(((unsigned long) p_a + 1000UL <= 2000UL), \"ranged_let: let small must satisfy Range(-1000, 1000)\");\n    v_small = p_a;",
         "(*out) = croft_int_add(((croft_int) (v_small * 30) + ((croft_int) v_big * v_big)), 60000L);",
         "v_last = ((croft_int) ((croft_int) ((croft_int) v_last * 3877) + 29573) % 139968L);",
         "v_total = croft_int_add(((croft_int) v_total + v_last), p_b);",
-        "t = croft_int_multiply(p_a, 2);\n    CROFT_CHECK((t >= 0L && t <= 200L), \"ranged_twice: let twice must satisfy Range(0, 200)\");\n    v_twice = t;\n    (*out) = (v_twice * 100);",
+        "t = croft_int_multiply(p_a, 2);\n    CROFT_CHECK(((unsigned long) t <= 200UL), \"ranged_twice: let twice must satisfy Range(0, 200)\");\n    v_twice = t;\n    (*out) = (v_twice * 100);",
     ] {
         assert!(body.contains(line), "program.c lacks {line}");
     }
@@ -4870,7 +4870,7 @@ fn keeps_extern_functions_nothing_in_croft_calls() {
     let program = fs::read_to_string(output.join("program.c")).expect("the program");
 
     let entry = "void docks_weigh(croft_int p_weight, croft_int *out)\n{\n    \
-                 CROFT_CHECK((p_weight >= 1L && p_weight <= 40L), \"weigh: weight must satisfy Range(1, 40)\");\n    \
+                 CROFT_CHECK(((unsigned long) p_weight - 1UL <= 39UL), \"weigh: weight must satisfy Range(1, 40)\");\n    \
                  croft_inside_docks_weigh(p_weight, out);\n}\n";
     assert!(program.contains(entry), "{program}");
 
@@ -7220,9 +7220,9 @@ fn leaves_out_range_checks_every_call_proves() {
 
     // Each check one place calls is written in that place.
     for kept in [
-        "CROFT_CHECK((t_7 >= 0L && t_7 <= 100L), \"halved: n must satisfy Range(0, 100)\");\n        proven_halved(t_7, ",
+        "CROFT_CHECK(((unsigned long) t_7 <= 100UL), \"halved: n must satisfy Range(0, 100)\");\n        proven_halved(t_7, ",
         "CROFT_CHECK(((*p_items).length >= 2 && (*p_items).length <= 4), \"second: items must satisfy Length(2, 4)\");",
-        "CROFT_CHECK((p_n >= 0L && p_n <= 100L), \"tripled: n must satisfy Range(0, 100)\");",
+        "CROFT_CHECK(((unsigned long) p_n <= 100UL), \"tripled: n must satisfy Range(0, 100)\");",
     ] {
         assert!(program.contains(kept), "program.c lacks {kept}");
     }
@@ -7387,7 +7387,7 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     // (where `int` has 16 bits; see croft.h).
     let next = function_body(&program, "void narrow_next_byte(croft_int p_n");
     let check = next
-        .find("CROFT_CHECK((p_n >= 0L && p_n <= 255L), ")
+        .find("CROFT_CHECK(((unsigned long) p_n <= 255UL), ")
         .expect(next);
     let copy = next.find("v_n = p_n;").expect(next);
     assert!(check < copy, "{next}");
@@ -7398,7 +7398,7 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     // the arguments, so it keeps a `croft_int` and its check.
     let scaled = function_body(&program, "void narrow_scaled(croft_int p_n");
     assert!(
-        scaled.contains("CROFT_CHECK((p_n >= -100L && p_n <= 100L), "),
+        scaled.contains("CROFT_CHECK(((unsigned long) p_n + 100UL <= 200UL), "),
         "{scaled}"
     );
     assert!(scaled.contains("croft_ranged_i8 v_n;"), "{scaled}");
@@ -7423,7 +7423,7 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
 
     let run = function_body(&program, "void narrow_run(");
     let check = run
-        .find("CROFT_CHECK((t_7 >= 0L && t_7 <= 1000L), ")
+        .find("CROFT_CHECK(((unsigned long) t_7 <= 1000UL), ")
         .expect(run);
     let call = run.find("narrow_stepped(t_7, ").expect(run);
     assert!(check < call, "{run}");
@@ -7534,7 +7534,7 @@ fn gives_adapter_operations_narrow_numbers() {
 
     let run = function_body(&program, "void plotting_run(");
     let check = run
-        .find("CROFT_CHECK((t_7 >= 0L && t_7 <= 1000L), ")
+        .find("CROFT_CHECK(((unsigned long) t_7 <= 1000UL), ")
         .expect(run);
     let call = run.find("croft_plotter_step(t_7, ").expect(run);
     assert!(check < call, "{run}");
@@ -7542,7 +7542,7 @@ fn gives_adapter_operations_narrow_numbers() {
     // Checked while it's a whole `croft_int`, then copied into a byte.
     let next = function_body(&program, "void croft_plotter_next(croft_int p_number");
     let check = next
-        .find("CROFT_CHECK((p_number >= 0L && p_number <= 255L), ")
+        .find("CROFT_CHECK(((unsigned long) p_number <= 255UL), ")
         .expect(next);
     let copy = next.find("v_number = p_number;").expect(next);
     assert!(check < copy, "{next}");
@@ -8524,7 +8524,7 @@ fn checks_a_let_in_an_int_when_its_number_fits_one() {
     for check in [
         "CROFT_CHECK((((int) v_below) <= 100), ",
         "CROFT_CHECK((((int) v_wide) >= 0 && ((int) v_wide) <= 100), ",
-        "CROFT_CHECK((t_7 >= 0L && t_7 <= 100L), ",
+        "CROFT_CHECK(((unsigned long) t_7 <= 100UL), ",
     ] {
         assert!(program.contains(check), "no `{check}` in:\n{program}");
     }
@@ -8585,7 +8585,7 @@ fn checks_a_result_in_an_int_when_its_numbers_fit_one() {
     for check in [
         "CROFT_CHECK((((int) (*out)) <= 99), \"next: the result",
         "CROFT_CHECK((((int) (*out)) >= 0), \"back: the result",
-        "CROFT_CHECK((((*out)) >= 0L && ((*out)) <= 100L), \"doubled: the result",
+        "CROFT_CHECK(((unsigned long) ((*out)) <= 100UL), \"doubled: the result",
     ] {
         assert!(program.contains(check), "no `{check}` in:\n{program}");
     }

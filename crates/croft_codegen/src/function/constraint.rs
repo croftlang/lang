@@ -662,7 +662,9 @@ fn builtin_argument_type(ty: &Type, constraint: &ConstraintUse) -> Type {
 /// no test, and C compilers warn that one is always true; `None` when
 /// neither end does. Nor does an end `known`, the values `value` can be,
 /// stays inside. When those all fit an `int`, the value is compared as one,
-/// which an 8-bit machine does without 32-bit arithmetic.
+/// which an 8-bit machine does without 32-bit arithmetic. A whole number
+/// checked in 32 bits against both of two constant ends is compared once,
+/// as `one_comparison` says.
 fn int_range_test(
     value: &str,
     ty: &Type,
@@ -679,6 +681,14 @@ fn int_range_test(
 
     let in_int = known.is_some_and(Span::fits_int);
 
+    if let (true, true, true, false, Bound::Known(low), Bound::Known(high)) =
+        (int, low_test, high_test, in_int, low, high)
+    {
+        if low <= high {
+            return Some(one_comparison(value, *low, *high));
+        }
+    }
+
     let value = match in_int {
         true => format!("((int) {value})"),
         false => value.to_string(),
@@ -691,6 +701,26 @@ fn int_range_test(
         (false, true) => Some(format!("({value} <= {high})")),
         (false, false) => None,
     }
+}
+
+/// The C test of `value`, a whole number of any size, against `Range(low,
+/// high)` as one comparison: moved down by `low` as an unsigned number, it's
+/// inside when it's at most `high - low`, and a number below `low` wraps
+/// round past that. An 8-bit machine works out a 32-bit comparison in a
+/// runtime call, so this does it in one call where `>=` and `<=` took two.
+fn one_comparison(value: &str, low: i64, high: i64) -> String {
+    let unsigned = match is_atom(value) {
+        true => format!("(unsigned long) {value}"),
+        false => format!("(unsigned long) ({value})"),
+    };
+
+    let moved = match low {
+        0 => unsigned,
+        low if low > 0 => format!("{unsigned} - {low}UL"),
+        low => format!("{unsigned} + {}UL", low.unsigned_abs()),
+    };
+
+    format!("({moved} <= {}UL)", high - low)
 }
 
 /// A constant argument as a literal, so the checker's notes aren't needed.
