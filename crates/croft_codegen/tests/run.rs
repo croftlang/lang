@@ -7353,7 +7353,7 @@ fn casts_constants_to_the_narrow_types_they_go_in() {
 
 /// The cases of the `narrow_parameters` program, the same as its z88dk test
 /// runs, with what each prints and how it exits.
-const NARROW_PARAMETERS: [(&str, i32, &str); 12] = [
+const NARROW_PARAMETERS: [(&str, i32, &str); 16] = [
     ("next 3", 0, "7"),
     ("next 127", 0, "255"),
     ("next 128", 1, "next_byte: n must satisfy Range(0, 255)"),
@@ -7366,6 +7366,10 @@ const NARROW_PARAMETERS: [(&str, i32, &str); 12] = [
     ("step 65537", 1, "stepped: n must satisfy Range(0, 1000)"),
     ("lets 0", 0, "2000 2000"),
     ("lets 1", 1, "run: let more must satisfy Range(0, 2000)"),
+    ("bytes 27", 0, "254"),
+    ("bytes 28", 1, "run: let low must satisfy Range(0, 255)"),
+    ("wide 60", 0, "60000"),
+    ("wide 66", 1, "run: let wide must satisfy Range(0, 60000)"),
 ];
 
 /// A whole-number parameter whose `Range` fits a narrower C type is checked
@@ -7426,6 +7430,16 @@ fn works_with_a_checked_parameter_in_its_narrow_type() {
     assert!(!run.contains("let twice must"), "{run}");
     assert!(!run.contains("let kept must"), "{run}");
     assert_eq!(run.matches("let more must").count(), 1, "{run}");
+
+    // A `let` that's `set` is kept in its narrow type, and given each value
+    // only once it's been checked whole.
+    assert!(run.contains("croft_i16 v_kept;"), "{run}");
+    assert!(run.contains("croft_i16 v_more;"), "{run}");
+    assert!(run.contains("croft_u8 v_low;"), "{run}");
+    assert!(run.contains("croft_u16 v_wide;"), "{run}");
+    let check = run.find("let low must").expect(run);
+    let given = run.rfind("v_low = ").expect(run);
+    assert!(check < given, "{run}");
 
     if !has_c_compiler() {
         fs::remove_dir_all(checked).ok();

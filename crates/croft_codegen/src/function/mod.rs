@@ -191,6 +191,10 @@ pub struct Writer<'g, 'a> {
     /// worked out into when it was named, one list for each constraint, with
     /// `None` for an argument known when the program is compiled.
     let_arguments: HashMap<String, Vec<Vec<Option<String>>>>,
+    /// The C variable of each whole-number `let` that's `set` later but
+    /// kept in the narrow C type its `Range` gives it, and that type. Each
+    /// value `set` gives it is checked as a whole `croft_int` first.
+    narrow_lets: HashMap<String, &'static str>,
     /// The `Length` of the `let`, result or field whose value is being
     /// written, so a step that grows it past that says so rather than only
     /// that a list is full.
@@ -289,6 +293,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             let_constraints: HashMap::new(),
             let_types: HashMap::new(),
             let_arguments: HashMap::new(),
+            narrow_lets: HashMap::new(),
             growing: None,
             tracked_lets: HashMap::new(),
             function: String::new(),
