@@ -37,9 +37,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use cases::{
-    ARITHMETIC, BYTE_INDEX_ENDS, BYTE_ITEMS, CONSTRAINT_VIEWS, INFERRED_RESULTS, LAMBDA_RANGES,
-    LET_SIZES, LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS, NARROW_PARAMETERS,
-    PROGRAMS, PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, WHOLE_TEXT,
+    ARITHMETIC, BYTE_INDEX_ENDS, BYTE_ITEMS, CONSTRAINT_VIEWS, INFERRED_RESULTS, KEPT_RANGES,
+    LAMBDA_RANGES, LET_SIZES, LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS,
+    NARROW_PARAMETERS, PROGRAMS, PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, WHOLE_TEXT,
 };
 use support::{check_program, check_program_for, compile, generate, has_c_compiler};
 
@@ -513,6 +513,14 @@ fn keeps_a_result_in_its_range_where_int_has_16_bits() {
 #[test]
 fn knows_the_numbers_a_result_can_be_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("inferred_results", &INFERRED_RESULTS);
+}
+
+/// A function and a port operation leave out the `Range`s every call keeps,
+/// and give the same answers and stop with the same messages where `int`
+/// has 16 bits as on the desktop.
+#[test]
+fn leaves_out_ranges_every_call_keeps_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("kept_ranges", &KEPT_RANGES);
 }
 
 /// A function leaves out the `Range` checks its calls proved, and gives

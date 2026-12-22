@@ -46,6 +46,16 @@ const MOST_ROUNDS: usize = 16;
 /// (`Inferred::ranges`), after any place a parameter can have.
 pub const RESULT: usize = usize::MAX;
 
+/// The name the ranges of a port's `operation`'s parameters are kept
+/// under among functions' (`Inferred::ranges`): no Croft name has `::`.
+pub fn operation_key(port: &Resolved, operation: &str) -> Resolved {
+    Resolved {
+        context: port.context.clone(),
+        name: format!("{}::{operation}", port.name),
+        kind: port.kind,
+    }
+}
+
 /// Why a `let` that `set` changes keeps the shared size.
 pub const SET_FROM_ITSELF: &str = "set from itself in a loop";
 
@@ -362,7 +372,7 @@ impl<'a> Generator<'a> {
         let key = (function.clone(), index);
 
         if !self.settling.get() {
-            if let Some(range) = self.inferred_range(function, index) {
+            if let Some(range) = self.settled_range(&key) {
                 if !given.is_some_and(|given| given.is_inside(range)) {
                     self.ranges_broken.borrow_mut().push(key);
                 }
@@ -405,7 +415,7 @@ impl<'a> Generator<'a> {
             message: format!(
                 "internal error: a call to `{}` passes its parameter {} a number outside \
                  the range Croft worked out for it",
-                function.name,
+                function.name.replace("::", "."),
                 index + 1
             ),
             span: None,
@@ -456,14 +466,31 @@ impl<'a> Generator<'a> {
             return None;
         }
 
-        let inferred = self.inferred.borrow();
-        let key = (function.clone(), index);
+        self.settled_range(&(function.clone(), index))
+    }
 
-        if inferred.given_up_ranges.contains(&key) {
+    /// The range every call to `operation` of `port` passes its
+    /// whole-number parameter at `index` a number inside, when it's known
+    /// and settled. Every call to a port's operation is in sight, so each
+    /// one is noted, as `see_operation_range` says.
+    pub fn operation_call_range(
+        &self,
+        port: &Resolved,
+        operation: &str,
+        index: usize,
+    ) -> Option<Values> {
+        self.settled_range(&(operation_key(port, operation), index))
+    }
+
+    /// The range kept at `key` once sizes settled, unless it kept changing.
+    fn settled_range(&self, key: &(Resolved, usize)) -> Option<Values> {
+        let inferred = self.inferred.borrow();
+
+        if inferred.given_up_ranges.contains(key) {
             return None;
         }
 
-        inferred.ranges.get(&key).copied().flatten()
+        inferred.ranges.get(key).copied().flatten()
     }
 
     /// Notes `returned`, what the body of `function` gave back.

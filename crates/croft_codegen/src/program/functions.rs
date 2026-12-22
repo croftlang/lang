@@ -7,7 +7,7 @@ use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Parameter, TypeExpr};
 
 use super::constraints::{CheckPlace, Checked};
 use super::inference::{is_inferable, TooLong, TooLongPlace, RESULT};
-use super::proven_ranges::Checking;
+use super::proven_ranges::{assumed_ranges, Checking};
 
 use super::closure::CAPTURED_PARAMETER;
 use crate::function::range::Span;
@@ -375,12 +375,56 @@ impl<'a> Generator<'a> {
                 false => None,
             })
             .collect();
-        let narrow = narrow_inferred(&inferred);
+        let mut narrow = narrow_inferred(&inferred);
+
+        let spawned = is_own && self.facts.spawned.contains(found);
+        let task = is_own && (spawned || self.facts.stepped.contains(found));
+
+        // A `Range` every call passes a number inside needs no check, and its
+        // parameter takes the narrow C type the `Range` fits. One a call may
+        // pass a number outside is still checked, in a type that holds both
+        // what the calls pass and the `Range`.
+        let proven = match is_own && !task {
+            true => self.ranges_proven_by_calls(found),
+            false => Vec::new(),
+        };
+
+        for (index, range) in ranges.iter().enumerate() {
+            let Some(range) = range else {
+                continue;
+            };
+
+            let kept = match proven.iter().any(|(at, _)| *at == index) {
+                true => Some(*range),
+                false => (self.inferred_range(found, index))
+                    .filter(|_| is_own && !task)
+                    .map(|called| called.union(*range)),
+            };
+
+            let width = kept.map_or("croft_int", |kept| width_for(kept.low, kept.high));
+
+            if width != "croft_int" {
+                narrow.push((index, ranged_width(width)));
+            }
+        }
+
+        let left: Vec<Vec<ConstraintUse>> = (constraints.iter().enumerate())
+            .map(
+                |(index, constraints)| match proven.iter().any(|(at, _)| *at == index) {
+                    true => (constraints.iter())
+                        .filter(|constraint| {
+                            self.constant_range(&found.context, constraint).is_none()
+                        })
+                        .cloned()
+                        .collect(),
+                    false => constraints.to_vec(),
+                },
+            )
+            .collect();
+        let constraints: Vec<&[ConstraintUse]> = left.iter().map(Vec::as_slice).collect();
 
         let signature = self.narrowed_signature(name, &parameters, &narrow, Some(&result));
         prototypes.push(format!("{signature};"));
-        let spawned = is_own && self.facts.spawned.contains(found);
-        let task = is_own && (spawned || self.facts.stepped.contains(found));
 
         let mut writer = Writer::new(self, &found.context, Returns::Value(result.clone()));
         writer.label = found.name.clone();
@@ -393,6 +437,12 @@ impl<'a> Generator<'a> {
         writer.note_parameter_ranges(&parameters, &ranges);
         writer.note_inferred_ranges(&parameters, &inferred);
         writer.note_parameter_lengths(&parameters, &constraints);
+
+        // GCC and Clang still learn the `Range`s no call breaks, as they
+        // would from a check.
+        for condition in assumed_ranges(&parameters, &proven) {
+            writer.line(format!("CROFT_ASSUME({condition});"));
+        }
 
         let place = CheckPlace {
             context: &found.context,

@@ -4,8 +4,10 @@ use croft_analysis::types::Resolved;
 use croft_analysis::Type;
 use croft_syntax::ast::{Argument, Expr};
 
+use super::map::sets_nothing;
+use super::range::Span;
 use super::{Into, Writer};
-use crate::program::inference::{TooLong, TooLongPlace};
+use crate::program::inference::{operation_key, TooLong, TooLongPlace};
 use crate::types::bounds::{is_bytes, is_string, list_item};
 
 /// What a call passes its strings and `Bytes` to, which decides whether
@@ -97,17 +99,52 @@ impl<'g, 'a> Writer<'g, 'a> {
         parameters: &[(String, Type)],
         function: &Resolved,
     ) {
-        let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
-        let values = self.ordered(arguments, &names);
-
-        for (index, ((_, ty), value)) in parameters.iter().zip(values).enumerate() {
-            if *ty != Type::Int {
-                continue;
-            }
-
-            let range = value.and_then(|value| self.range_of(value));
+        for (index, range) in self.argument_ranges(arguments, parameters) {
             self.gen.see_argument_range(function, index, range);
         }
+    }
+
+    /// Notes the range of each whole number a call passes to `operation`
+    /// of `port`, or that it isn't known, as `see_ranges` does for a
+    /// function. Every call to a port's operation is in sight.
+    pub(super) fn see_operation_ranges(
+        &self,
+        port: &Resolved,
+        operation: &str,
+        arguments: &[Argument],
+        parameters: &[(String, Type)],
+    ) {
+        let key = operation_key(port, operation);
+
+        for (index, range) in self.argument_ranges(arguments, parameters) {
+            self.gen.see_argument_range(&key, index, range);
+        }
+    }
+
+    /// The range of each whole number a call passes, by the place of its
+    /// parameter, when it's known. Working out an argument mustn't be able
+    /// to `set` anything, so what's known of each holds at the call.
+    fn argument_ranges(
+        &self,
+        arguments: &[Argument],
+        parameters: &[(String, Type)],
+    ) -> Vec<(usize, Option<Span>)> {
+        let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
+        let values = self.ordered(arguments, &names);
+        let settled = arguments
+            .iter()
+            .all(|argument| sets_nothing(&argument.value));
+
+        (parameters.iter().zip(values).enumerate())
+            .filter(|(_, ((_, ty), _))| *ty == Type::Int)
+            .map(|(index, (_, value))| {
+                let range = value
+                    .filter(|_| settled)
+                    .and_then(|value| self.range_of(value));
+
+                (index, range)
+            })
+            .collect()
     }
 
     /// Notes `given`, the type of what a call passes to the parameter at

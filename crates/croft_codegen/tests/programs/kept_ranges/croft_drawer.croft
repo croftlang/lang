@@ -1,0 +1,6 @@
+module croft_drawer
+
+@adapter(drawing.draw)
+fn draw(sprite: Int, image: Int, x: Int): Int {
+  sprite * 1000 + image * 100 + x
+}
