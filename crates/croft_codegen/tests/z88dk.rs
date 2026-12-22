@@ -39,8 +39,8 @@ use std::sync::Mutex;
 use cases::{
     ARITHMETIC, BYTE_INDEX_ENDS, BYTE_ITEMS, CONSTRAINT_VIEWS, INFERRED_RESULTS, KEPT_RANGES,
     LAMBDA_RANGES, LET_SIZES, LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS,
-    NARROW_CHECKS, NARROW_PARAMETERS, PROGRAMS, PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES,
-    WHOLE_TEXT,
+    NARROW_CHECKS, NARROW_PARAMETERS, NARROW_RESULTS, PROGRAMS, PROVEN_RANGES, REPEAT_COUNTS,
+    RESULT_RANGES, WHOLE_TEXT,
 };
 use support::{check_program, check_program_for, compile, generate, has_c_compiler};
 
@@ -530,6 +530,14 @@ fn leaves_out_ranges_every_call_keeps_where_int_has_16_bits() {
 #[test]
 fn checks_lets_in_an_int_where_int_has_16_bits() {
     runs_cases_as_on_the_desktop("narrow_checks", &NARROW_CHECKS);
+}
+
+/// A result checked as an `int` when its numbers fit one gives the same
+/// answers and stops with the same messages where `int` has 16 bits as on
+/// the desktop.
+#[test]
+fn checks_results_in_an_int_where_int_has_16_bits() {
+    runs_cases_as_on_the_desktop("narrow_results", &NARROW_RESULTS);
 }
 
 /// A function leaves out the `Range` checks its calls proved, and gives

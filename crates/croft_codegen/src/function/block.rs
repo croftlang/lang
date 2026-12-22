@@ -704,7 +704,45 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         let passed = self.pass(value.to_string(), ty);
+
+        // When every constraint is a `Range` with constant ends and the
+        // numbers given back so far are known, the result is checked here
+        // against just the ends they can go past, as an `int` when they all
+        // fit one, and not at all when they're all inside.
+        if let (Some(ranges), Some(Some(known))) = (self.result_ranges(ty), self.given_back) {
+            let what = self.result_what.clone();
+
+            for (range, written) in ranges {
+                if known.is_inside(range) {
+                    continue;
+                }
+
+                self.check_known_range(&passed, range, known, &written, &what);
+            }
+
+            return;
+        }
+
         self.line(format!("{check}({passed});"));
+    }
+
+    /// Each of the result's constraints as the values it allows, with how
+    /// it's written, when the result is a whole number and every one is the
+    /// built-in `Range` with constant ends.
+    fn result_ranges(&self, ty: &Type) -> Option<Vec<(Span, String)>> {
+        let (owner, constraints) = self.result_kept.as_ref()?;
+
+        if *ty != Type::Int {
+            return None;
+        }
+
+        (constraints.iter())
+            .map(|constraint| {
+                let range = self.gen.constant_range(&owner.context, constraint)?;
+
+                Some((range, constraint.text()))
+            })
+            .collect()
     }
 
     /// Whether `croft check` worked out `given`, a value the function gives

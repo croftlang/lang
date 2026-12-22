@@ -273,6 +273,10 @@ pub const NARROW_CHECKS: [&str; 10] = [
     "40", "50", "51", "100", "101", "-1", "500", "501", "-500", "-501",
 ];
 
+/// The cases of the `narrow_results` program, the same as its desktop test
+/// in run.rs runs.
+pub const NARROW_RESULTS: [&str; 6] = ["5", "50", "0", "99", "100", "-1"];
+
 /// The cases of the `result_ranges` program, the same as its desktop test
 /// in run.rs runs.
 pub const RESULT_RANGES: [&str; 9] = [

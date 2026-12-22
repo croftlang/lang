@@ -162,6 +162,7 @@ impl<'a> Generator<'a> {
             return_constraints,
             return_written,
         );
+        writer.result_what = format!("{}: the result", place.label);
 
         let length = writer.result_length(&signature.context, return_constraints, &result);
         let value =
@@ -510,6 +511,7 @@ impl<'a> Generator<'a> {
             writer.result_kept = kept_result(found, return_constraints, result_written);
             writer.result_check =
                 self.result_check(name, &place, &result, return_constraints, result_written);
+            writer.result_what = format!("{}: the result", place.label);
 
             let length = writer.result_length(&found.context, return_constraints, &result);
 
