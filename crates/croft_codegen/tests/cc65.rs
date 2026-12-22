@@ -476,3 +476,51 @@ fn runs_programs_with_arguments_as_on_the_desktop_on_a_6502() {
         }
     });
 }
+
+/// The runtime builds without a warning for each Commodore, built for the
+/// machine, as cc65 builds it, and for no machine in particular with the
+/// machine named by hand, as Air builds it (`-t none -D__C64__`). Its
+/// failure messages are turned into PETSCII only in the second, and the
+/// test for that mustn't be a comparison cc65 can see is always true.
+#[test]
+fn builds_the_runtime_without_warnings_for_a_commodore() {
+    let Some(cc65) = find_cc65() else {
+        return;
+    };
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/failing");
+    let output = generate_for_6502(&source, "test", "failing_cc65_warnings");
+
+    let builds: [&[&str]; 4] = [
+        &["-t", "c64"],
+        &["-t", "plus4"],
+        &["-t", "none", "-D__C64__"],
+        &["-t", "none", "-D__PLUS4__"],
+    ];
+
+    let warned: Vec<String> = (builds.iter())
+        .filter_map(|machine| {
+            let built = cc65
+                .command("cl65")
+                .args(*machine)
+                .args(FLAGS)
+                .args(["-c", "-o", "croft_runtime.o", "croft_runtime.c"])
+                .current_dir(&output)
+                .output()
+                .expect("cl65 runs");
+
+            let said = format!(
+                "{}{}",
+                String::from_utf8_lossy(&built.stdout),
+                String::from_utf8_lossy(&built.stderr)
+            );
+
+            (!built.status.success() || said.contains("Warning"))
+                .then(|| format!("cl65 {}: {said}", machine.join(" ")))
+        })
+        .collect();
+
+    fs::remove_dir_all(&output).ok();
+
+    assert!(warned.is_empty(), "{}", warned.join("\n"));
+}

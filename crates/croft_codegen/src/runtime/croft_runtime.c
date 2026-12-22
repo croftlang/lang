@@ -25,7 +25,10 @@ static char **argument_values = 0;
    Commodore's second character set, of small letters and capitals, where
    PETSCII has its small letters at ASCII's capitals and its capitals 128
    further on. Where cc65 turned the strings into PETSCII itself, 'a'
-   isn't ASCII's 0x61 either, so they stay as they are. */
+   isn't ASCII's 0x61 either, so they stay as they are. cc65's
+   preprocessor reads 'a' in the machine's characters too, so the test is
+   made there, where cc65 doesn't warn that it's always true or always
+   false. */
 void croft_fail(const char *message) CROFT_FAIL_CALL
 {
 #if defined(__Z88DK) && !defined(__Z88DK_NEWLIB)
@@ -38,11 +41,13 @@ void croft_fail(const char *message) CROFT_FAIL_CALL
 
     for (; *message != '\0'; message++) {
         code = (unsigned char) *message;
-        if ('a' == 0x61 && code >= 0x61 && code <= 0x7a) {
+#if 'a' == 0x61
+        if (code >= 0x61 && code <= 0x7a) {
             code -= 0x20;
-        } else if ('a' == 0x61 && code >= 0x41 && code <= 0x5a) {
+        } else if (code >= 0x41 && code <= 0x5a) {
             code += 0x80;
         }
+#endif
         cbm_k_bsout(code);
     }
     cbm_k_bsout(0x0d);
