@@ -18,7 +18,7 @@
 use croft_analysis::builtin_members::zero_argument_method;
 use croft_analysis::types::Resolved;
 use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
-use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, FunctionDecl, UnaryOp};
+use croft_syntax::ast::{Argument, BinaryOp, ConstraintUse, Expr, ExprKind, FunctionDecl, UnaryOp};
 
 use super::block::is_plain_read;
 use super::Writer;
@@ -310,6 +310,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                 self.gen.field_range(&owner, &field.name)
             }
             ExprKind::Call(callee, arguments) => {
+                if let Some(Meaning::Builtin(name)) = self.gen.facts.meaning(value.id) {
+                    return self.builtin_range(name, arguments).map(|span| Known {
+                        span,
+                        constant: None,
+                    });
+                }
+
                 // A function's result keeps to its `Range`.
                 if let Some(Meaning::Declared(found)) = self.gen.facts.meaning(value.id) {
                     return self.gen.result_range(found).map(|span| Known {
@@ -367,6 +374,60 @@ impl<'g, 'a> Writer<'g, 'a> {
             span,
             constant: None,
         })
+    }
+
+    /// The values `max`, `min`, `abs` or `clamp` gives back, from the
+    /// ranges of the numbers it's given. `clamp`'s result is from its low to
+    /// its high even when the number has no range, since a low above the
+    /// high stops the program first.
+    fn builtin_range(&self, name: &str, arguments: &[Argument]) -> Option<Span> {
+        let range = |index: usize| {
+            let argument = arguments.get(index)?;
+            self.range_of(&argument.value)
+        };
+
+        match name {
+            "max" => {
+                let (left, right) = (range(0)?, range(1)?);
+                Some(Span::new(
+                    left.low.max(right.low),
+                    left.high.max(right.high),
+                ))
+            }
+            "min" => {
+                let (left, right) = (range(0)?, range(1)?);
+                Some(Span::new(
+                    left.low.min(right.low),
+                    left.high.min(right.high),
+                ))
+            }
+            "abs" => {
+                let number = range(0).filter(|number| number.low > WHOLE_LOW)?;
+
+                if number.low >= 0 {
+                    return Some(number);
+                }
+
+                if number.high <= 0 {
+                    return Some(Span::new(-number.high, -number.low));
+                }
+
+                Some(Span::new(0, number.magnitude()))
+            }
+            "clamp" => {
+                let (low, high) = (range(1)?, range(2)?);
+
+                let Some(number) = range(0) else {
+                    return Some(Span::new(low.low, high.high));
+                };
+
+                Some(Span::new(
+                    number.low.min(high.low).max(low.low),
+                    number.high.min(high.high).max(low.high),
+                ))
+            }
+            _ => None,
+        }
     }
 
     /// Forgets what's known of every expression, when a name or the range

@@ -1,0 +1,45 @@
+// `clamp`, `max`, `min` and `abs` given numbers whose ranges are known, as
+// Air's camera clamps where it looks. Their results have ranges too, so a
+// sum past what a C `int` holds is widened first, and `clamp` is worked
+// out in an `int` when its low can't be above its high.
+module clamps
+
+import { abs, clamp, max, min } from std.numbers
+
+error WrongAnswer
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+
+  Err(WrongAnswer)
+}
+
+// Where a camera goes along a map `last` pixels past the view, so that
+// `point` stays `margin` pixels in.
+fn camera(point: Int & Range(0, 4096), margin: Int & Range(-64, 64), last: Int & Range(-4096, 4096)): Int {
+  let highest = max(last, 0)
+  clamp(point - margin, 0, highest)
+}
+
+// `number` kept between `low` and `high`, which may cross, so it's checked.
+fn kept(number: Int & Range(-500, 500), low: Int & Range(0, 100), high: Int & Range(50, 200)): Int {
+  clamp(number, low, high)
+}
+
+fn scaled(a: Int & Range(-300, 300), b: Int & Range(0, 300)): Int {
+  max(a, b) * 300 + min(a, b) * 300 + abs(a) * 300 + clamp(a, 0, b) * 300
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  check(camera(100, 20, 500) == 80)?
+  check(camera(10, 20, 500) == 0)?
+  check(camera(4096, -64, 1000) == 1000)?
+  check(camera(300, 0, -40) == 0)?
+  check(kept(-500, 100, 200) == 100)?
+  check(kept(500, 0, 50) == 50)?
+  check(kept(75, 60, 60) == 60)?
+  check(scaled(300, 300) == 360000)?
+  check(scaled(-300, 200) == 60000)
+}

@@ -43,6 +43,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let number = value(self, 0, ty);
                 let low = value(self, 1, ty);
                 let high = value(self, 2, ty);
+
+                if *ty == Type::Int {
+                    if let Some(clamped) = self.narrow_clamp(arguments, [&number, &low, &high]) {
+                        return clamped;
+                    }
+                }
+
                 let kind = if *ty == Type::Float { "float" } else { "int" };
 
                 format!("croft_{kind}_clamp({number}, {low}, {high})")
@@ -255,6 +262,49 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         place
+    }
+
+    /// `clamp(number, low, high)` worked out in a C `int`, when all three
+    /// have ranges that fit one and the low's can't be above the high's,
+    /// so there's nothing to check. Each that isn't a place or a number
+    /// written out is worked out once first, in order, since `CROFT_CLAMP`
+    /// reads them more than once. On an 8-bit machine that's far quicker
+    /// than `croft_int_clamp`'s three 32-bit numbers. `None` when the
+    /// runtime function is needed.
+    fn narrow_clamp(&mut self, arguments: &[Argument], c: [&String; 3]) -> Option<String> {
+        let mut ranges = Vec::new();
+
+        for argument in arguments.iter().take(3) {
+            ranges.push(
+                self.range_of(&argument.value)
+                    .filter(|span| span.fits_int())?,
+            );
+        }
+
+        let [_, low, high] = ranges[..] else {
+            return None;
+        };
+
+        if low.high > high.low {
+            return None;
+        }
+
+        let kept: Vec<String> = (c.into_iter())
+            .map(|c| {
+                if is_place(c) || c.parse::<i64>().is_ok() {
+                    return c.clone();
+                }
+
+                let held = self.raw_variable("clamped", "int");
+                self.line(format!("{held} = {c};"));
+                held
+            })
+            .collect();
+
+        Some(format!(
+            "CROFT_CLAMP({}, {}, {})",
+            kept[0], kept[1], kept[2]
+        ))
     }
 }
 
