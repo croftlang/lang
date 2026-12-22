@@ -40,9 +40,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use cases::{
-    ARITHMETIC, BYTE_INDEX_ENDS, BYTE_ITEMS, CONSTRAINT_VIEWS, INFERRED_RESULTS, LAMBDA_RANGES,
-    LET_SIZES, LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS, NARROW_PARAMETERS,
-    PROGRAMS, PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, SLOW_ON_ZSDCC, WHOLE_TEXT,
+    ARITHMETIC, BYTE_INDEX_ENDS, BYTE_ITEMS, CONSTRAINT_VIEWS, INFERRED_RESULTS, KEPT_RANGES,
+    LAMBDA_RANGES, LET_SIZES, LONG_ARGUMENTS, LONG_RESULTS, NARROW_ADAPTER_PARAMETERS,
+    NARROW_PARAMETERS, PROGRAMS, PROVEN_RANGES, REPEAT_COUNTS, RESULT_RANGES, SLOW_ON_ZSDCC,
+    WHOLE_TEXT,
 };
 use support::{check_program, check_program_for, compile, generate, has_c_compiler};
 
@@ -379,7 +380,7 @@ struct Compared {
 /// runs against what it expects instead. `hashed_collections` runs only its
 /// `full` target: its `test` target's maps don't fit in a 6502's 64 KB,
 /// where it's 25 KB too large.
-const COMPARED: [Compared; 26] = [
+const COMPARED: [Compared; 27] = [
     on_its_own("arithmetic", &ARITHMETIC),
     on_its_own("byte_index_ends", &BYTE_INDEX_ENDS),
     on_its_own("repeat_counts", &REPEAT_COUNTS),
@@ -392,6 +393,7 @@ const COMPARED: [Compared; 26] = [
     on_its_own("let_sizes", &LET_SIZES),
     on_its_own("result_ranges", &RESULT_RANGES),
     on_its_own("inferred_results", &INFERRED_RESULTS),
+    on_its_own("kept_ranges", &KEPT_RANGES),
     on_its_own("proven_ranges", &PROVEN_RANGES),
     on_its_own("narrow_parameters", &NARROW_PARAMETERS),
     on_its_own("narrow_adapter_parameters", &NARROW_ADAPTER_PARAMETERS),

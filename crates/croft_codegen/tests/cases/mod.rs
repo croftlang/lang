@@ -263,6 +263,10 @@ pub const LET_SIZES: [&str; 5] = [
 /// test in run.rs runs.
 pub const INFERRED_RESULTS: [&str; 5] = ["5", "12", "14", "15", "101"];
 
+/// The cases of the `kept_ranges` program, the same as its desktop test in
+/// run.rs runs.
+pub const KEPT_RANGES: [&str; 6] = ["0 0", "300 50", "299 9", "-2 0", "299 51", "0 10"];
+
 /// The cases of the `result_ranges` program, the same as its desktop test
 /// in run.rs runs.
 pub const RESULT_RANGES: [&str; 9] = [

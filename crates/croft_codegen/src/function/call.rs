@@ -320,7 +320,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             found,
         );
         let passed = self.pass_to(arguments, &parameters, found);
-        let passed = self.narrowed_constants(passed, &provable, arguments, &parameters);
+        let castable = self.gen.parameter_constant_ranges(found);
+        let passed = self.narrowed_constants(passed, &castable, arguments, &parameters);
         let inside = self.gen.inside_name(found);
 
         // A call that proves every `Range` the function could leave out, or

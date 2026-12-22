@@ -6,10 +6,11 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, ExprKind};
 
 use super::constraints::{CheckPlace, Checked};
-use super::proven_ranges::Checking;
+use super::proven_ranges::{assumed_ranges, Checking};
 use crate::function::usage::computes_with;
 use crate::function::{given_back, kept_result, Returns, Writer};
 use crate::names::{c_name, c_parameter};
+use crate::types::width::{ranged_width, width_for};
 use crate::Generator;
 
 impl<'a> Generator<'a> {
@@ -82,22 +83,66 @@ impl<'a> Generator<'a> {
                 writer.bind_parameters(&renamed);
 
                 let function = name.clone();
-                let signature = self.signature(&function, &[], &renamed, Some(&result));
-
-                prototypes.push(format!("{signature};"));
 
                 let place = CheckPlace {
                     context: &port.context,
                     label: &label,
                 };
 
-                let declared = (expected.parameters.iter()).zip(&expected.parameter_types);
+                // A `Range` every call passes a number inside needs no check,
+                // as a function's doesn't, and the rest are checked in a type
+                // that holds both what the calls pass and the `Range`.
+                let operation_name = &operation.name.name;
+                let proven = self.operation_ranges_proven_by_calls(port, operation_name);
+                let is_proven = |index: usize| proven.iter().any(|(at, _)| *at == index);
 
-                let checked: Vec<Checked> = (parameters.iter().zip(declared))
-                    .map(|((n, ty), ((_, _, constraints), written))| {
-                        (n.clone(), ty.clone(), *constraints, *written)
+                let declared: Vec<&[ConstraintUse]> = (expected.parameters.iter())
+                    .map(|(_, _, constraints)| *constraints)
+                    .collect();
+                let declared_ranges = self.parameter_ranges(&port.context, &renamed, &declared);
+
+                let narrow: Vec<(usize, String)> = (declared_ranges.iter().enumerate())
+                    .filter_map(|(index, range)| {
+                        let range = (*range)?;
+                        let kept = match is_proven(index) {
+                            true => range,
+                            false => self
+                                .operation_call_range(port, operation_name, index)?
+                                .union(range),
+                        };
+                        let width = width_for(kept.low, kept.high);
+
+                        (width != "croft_int").then(|| (index, ranged_width(width)))
                     })
                     .collect();
+
+                let signature =
+                    self.narrowed_signature(&function, &renamed, &narrow, Some(&result));
+
+                prototypes.push(format!("{signature};"));
+
+                let left: Vec<Vec<ConstraintUse>> = (declared.iter().enumerate())
+                    .map(|(index, constraints)| match is_proven(index) {
+                        true => (constraints.iter())
+                            .filter(|constraint| {
+                                self.constant_range(&port.context, constraint).is_none()
+                            })
+                            .cloned()
+                            .collect(),
+                        false => constraints.to_vec(),
+                    })
+                    .collect();
+
+                let checked: Vec<Checked> =
+                    (parameters.iter().zip(&left).zip(&expected.parameter_types))
+                        .map(|(((n, ty), constraints), written)| {
+                            (n.clone(), ty.clone(), constraints.as_slice(), *written)
+                        })
+                        .collect();
+
+                for condition in assumed_ranges(&renamed, &proven) {
+                    writer.line(format!("CROFT_ASSUME({condition});"));
+                }
 
                 let passed: Vec<String> = renamed.iter().map(|(n, _)| c_parameter(n)).collect();
 
@@ -117,7 +162,7 @@ impl<'a> Generator<'a> {
                         function: &function,
                         context: &port.context,
                         parameters: &renamed,
-                        narrow: &[],
+                        narrow: &narrow,
                         constraints: &written,
                         result: &result,
                     };
@@ -135,12 +180,9 @@ impl<'a> Generator<'a> {
                 }
 
                 // A native given a parameter takes it in a type that holds
-                // its `Range` from the port, checked by the line above.
-                let written: Vec<&[ConstraintUse]> = checked
-                    .iter()
-                    .map(|(_, _, constraints, _)| *constraints)
-                    .collect();
-                let ranges = self.parameter_ranges(&port.context, &renamed, &written);
+                // its `Range` from the port, checked by the line above or by
+                // every call.
+                let ranges = declared_ranges;
 
                 for ((name, _), range) in renamed.iter().zip(&ranges) {
                     writer.note_written_range(&c_parameter(name), *range);

@@ -1,0 +1,6 @@
+[package]
+name = "kept_ranges"
+
+[target.test]
+main = "drawing.run"
+adapters = ["croft_drawer"]

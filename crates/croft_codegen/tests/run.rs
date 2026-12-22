@@ -8420,3 +8420,79 @@ fn works_out_a_function_in_the_ranges_its_calls_pass() {
 
     fs::remove_dir_all(checked).ok();
 }
+
+/// The cases of the `kept_ranges` program, with what each prints and how
+/// it exits.
+const KEPT_RANGES: [(&str, i32, &str); 6] = [
+    ("0 0", 0, "300 1901 165 806"),
+    ("300 50", 1, "draw: x must satisfy Range(0, 300)"),
+    ("299 9", 0, "309 2200 165 966"),
+    ("-2 0", 1, "draw: x must satisfy Range(0, 300)"),
+    ("299 51", 1, "run: let far must satisfy Range(0, 50)"),
+    ("0 10", 1, "place: row must satisfy Range(0, 24)"),
+];
+
+/// A `Range` every call passes a number inside is left out of a function's
+/// check, and an adapter's, even when another parameter's isn't, and its
+/// parameter takes the narrow C type the `Range` fits. The rest are still
+/// checked, in a type that holds what every call passes.
+#[test]
+fn leaves_out_the_ranges_every_call_keeps() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/kept_ranges");
+    let checked = generate(&source, "test", "kept_ranges");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    let place = function_body(&program, "void drawing_place(");
+    assert!(
+        place.contains("CROFT_ASSUME(p_column >= 0L && p_column <= 39L);"),
+        "{place}"
+    );
+    assert!(place.contains("place: row must satisfy"), "{place}");
+    assert!(!place.contains("place: column must satisfy"), "{place}");
+    assert!(
+        program.contains("void drawing_place(croft_ranged_u8 p_column, croft_ranged_u8 p_row,"),
+        "{program}"
+    );
+
+    let draw = function_body(&program, "void croft_drawer_draw(");
+    assert!(!draw.contains("draw: sprite must"), "{draw}");
+    assert!(!draw.contains("draw: image must"), "{draw}");
+    assert!(draw.contains("draw: x must satisfy"), "{draw}");
+    assert!(
+        program.contains(
+            "void croft_drawer_draw(croft_ranged_u8 p_sprite, croft_ranged_u8 p_image, croft_int p_x,"
+        ),
+        "{program}"
+    );
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, code, printed) in KEPT_RANGES {
+        let ran = std::process::Command::new(checked.join("program"))
+            .args(arguments.split(' '))
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(ran.status.code(), Some(code), "{arguments}: {found}");
+        assert_eq!(found.trim(), printed, "{arguments}");
+    }
+
+    fs::remove_dir_all(checked).ok();
+}

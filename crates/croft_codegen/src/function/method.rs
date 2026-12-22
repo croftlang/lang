@@ -237,7 +237,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.pass_all(arguments, &parameters, name)
         };
 
-        let passed = self.narrowed_constants(passed, &provable, arguments, &parameters);
+        let castable = self.gen.operation_constant_ranges(port, name);
+        let passed = self.narrowed_constants(passed, &castable, arguments, &parameters);
+        self.see_operation_ranges(port, name, arguments, &parameters);
 
         let function = c_name(&adapter);
 

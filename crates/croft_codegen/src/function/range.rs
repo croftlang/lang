@@ -158,6 +158,11 @@ impl Span {
         self.low >= other.low && self.high <= other.high
     }
 
+    /// The values from the lowest of either to the highest of either.
+    pub fn union(self, other: Span) -> Span {
+        Span::new(self.low.min(other.low), self.high.max(other.high))
+    }
+
     /// The largest distance from zero of any value.
     fn magnitude(self) -> i64 {
         self.low.unsigned_abs().max(self.high.unsigned_abs()) as i64

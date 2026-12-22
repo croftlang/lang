@@ -1,0 +1,36 @@
+// Whole-number parameters with a `Range` that some calls prove and others
+// don't. A `Range` every call passes a number inside needs no check, even
+// when another parameter's does, and its parameter is taken in the narrow
+// C type the `Range` fits. One a call may pass a number outside is still
+// checked when the function starts, in a type that holds what the calls
+// pass. A port's operation works the same way. The numbers come from the
+// arguments, so they're only known while running.
+module drawing
+
+import { to_int } from std.text
+import { arguments, print } from std.console
+
+// Every call passes a sprite and an image it knows are inside their
+// `Range`s, but not always an `x`.
+@export
+@port
+fn draw(sprite: Int & Range(0, 7), image: Int & Range(0, 15), x: Int & Range(0, 300)): Int
+
+// Every call passes a column inside its `Range`, but one passes a row
+// that can be up to 45.
+fn place(column: Int & Range(0, 39), row: Int & Range(0, 24)): Int {
+  row * 40 + column
+}
+
+fn run() {
+  let given = arguments()
+  let a = given.get(0).unwrap_or("0").to_int().unwrap_or(0)
+  let b = given.get(1).unwrap_or("0").to_int().unwrap_or(0)
+  let column: Int & Range(0, 39) = 5
+  let near: Int & Range(0, 100) = b
+  let far: Int & Range(0, 50) = b
+
+  print(
+    "{draw(0, 3, near)} {draw(1, 9, a + 1)} {place(column, 4)} {place(column + 1, far / 2 + 20)}"
+  )
+}

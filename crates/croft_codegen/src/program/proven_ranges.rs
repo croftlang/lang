@@ -164,7 +164,10 @@ type Known = Option<Option<String>>;
 /// The `Range`s in `provable` (from `provable_ranges`) as C conditions on
 /// `parameters`, leaving out an end at the edge of what an `Int` holds,
 /// which every value is inside anyway.
-fn assumed_ranges(parameters: &[(String, Type)], provable: &[(usize, Vec<Span>)]) -> Vec<String> {
+pub(crate) fn assumed_ranges(
+    parameters: &[(String, Type)],
+    provable: &[(usize, Vec<Span>)],
+) -> Vec<String> {
     (provable.iter())
         .filter_map(|(index, spans)| Some((c_parameter(&parameters.get(*index)?.0), spans)))
         .flat_map(|(name, spans)| {
@@ -185,6 +188,12 @@ fn assumed_ranges(parameters: &[(String, Type)], provable: &[(usize, Vec<Span>)]
         .collect()
 }
 
+/// Whether `called`, the range of the numbers every call passes a
+/// parameter, when it's known, is inside each of `spans`, its `Range`s.
+fn proven_by_calls(called: Option<Span>, spans: &[Span]) -> bool {
+    called.is_some_and(|called| spans.iter().all(|span| called.is_inside(*span)))
+}
+
 impl<'a> Generator<'a> {
     /// The constant `Range`s on whole-number parameters of `found` that a
     /// call could prove, by parameter: each one's place among the
@@ -192,8 +201,20 @@ impl<'a> Generator<'a> {
     /// operations count: a task's arguments are checked
     /// in steps, and a constraint's where it's used. An `@extern` function
     /// with any gets an entry point that checks them for C outside the
-    /// program (see `entry_points.rs`).
+    /// program (see `entry_points.rs`). Those every call is known to keep
+    /// are left out (`ranges_proven_by_calls`).
     pub fn provable_ranges(&self, found: &Resolved) -> Vec<(usize, Vec<Span>)> {
+        let called = |index| self.inferred_range(found, index);
+
+        (self.parameter_constant_ranges(found).into_iter())
+            .filter(|(index, spans)| !proven_by_calls(called(*index), spans))
+            .collect()
+    }
+
+    /// The constant `Range`s on whole-number parameters of `found` that a
+    /// call could prove, as `provable_ranges` gives them, with those that
+    /// every call's numbers are known to be inside too.
+    pub fn parameter_constant_ranges(&self, found: &Resolved) -> Vec<(usize, Vec<Span>)> {
         let Some(constraints) = self.provable_constraints(found) else {
             return Vec::new();
         };
@@ -201,6 +222,19 @@ impl<'a> Generator<'a> {
         let parameters = self.parameters_of(found);
 
         self.constant_ranges(&found.context, &parameters, &constraints)
+    }
+
+    /// The constant `Range`s on whole-number parameters of `found` that no
+    /// call can break: every call to it is in sight, and passes each a
+    /// number inside its `Range` (`program/inference.rs`). It leaves them out
+    /// of its check before any call is written, and takes those parameters
+    /// in the narrow C types the `Range`s fit.
+    pub fn ranges_proven_by_calls(&self, found: &Resolved) -> Vec<(usize, Vec<Span>)> {
+        let called = |index| self.inferred_range(found, index);
+
+        (self.parameter_constant_ranges(found).into_iter())
+            .filter(|(index, spans)| proven_by_calls(called(*index), spans))
+            .collect()
     }
 
     /// The constraints on parameters of `found` that a call could know its
@@ -249,6 +283,34 @@ impl<'a> Generator<'a> {
     /// function's. The adapter bound to the port leaves them out of its
     /// check the same way.
     pub fn operation_ranges(&self, port: &Resolved, operation: &str) -> Vec<(usize, Vec<Span>)> {
+        let called = |index| self.operation_call_range(port, operation, index);
+
+        (self.operation_constant_ranges(port, operation).into_iter())
+            .filter(|(index, spans)| !proven_by_calls(called(*index), spans))
+            .collect()
+    }
+
+    /// The constant `Range`s on a port's `operation`'s parameters that no
+    /// call can break, as `ranges_proven_by_calls` gives a function's.
+    pub fn operation_ranges_proven_by_calls(
+        &self,
+        port: &Resolved,
+        operation: &str,
+    ) -> Vec<(usize, Vec<Span>)> {
+        let called = |index| self.operation_call_range(port, operation, index);
+
+        (self.operation_constant_ranges(port, operation).into_iter())
+            .filter(|(index, spans)| proven_by_calls(called(*index), spans))
+            .collect()
+    }
+
+    /// The constant `Range`s on whole-number parameters of a port's
+    /// `operation`, as `parameter_constant_ranges` gives a function's.
+    pub fn operation_constant_ranges(
+        &self,
+        port: &Resolved,
+        operation: &str,
+    ) -> Vec<(usize, Vec<Span>)> {
         let operations = self.model.operations_of(port);
 
         let Some(found) = operations.iter().find(|op| op.name == operation) else {
@@ -549,7 +611,7 @@ impl<'a> Generator<'a> {
 
     /// The values `constraint`, written in `context`, allows, when it's the
     /// built-in `Range` with constant ends and no `or`.
-    fn constant_range(&self, context: &str, constraint: &ConstraintUse) -> Option<Span> {
+    pub(crate) fn constant_range(&self, context: &str, constraint: &ConstraintUse) -> Option<Span> {
         let declared = (self.model.resolve(context, None, &constraint.name))
             .is_some_and(|found| found.kind == SymbolKind::Constraint);
 
