@@ -39,11 +39,10 @@ it, such as `@export`. It can take arguments in brackets after its name,
 and each argument is a name, such as `limit` or `snake.tile`, or a literal.
 Croft knows seven: [`@export`](#export), [`@extern`](#extern), [`@io`](#io),
 [`@port`](#port), [`@adapter`](#adapter), [`@task`](#task) and
-[`@constraint`](#constraint). Any other is an error. A declaration can have several, one to a line, in any order:
+[`@constraint`](#constraint). Any other is an error. A declaration can have several on the lines above it, never on the declaration's own line, and those sharing a line have commas between them; `croft fmt` puts them in the order `@export`, `@extern`, `@constraint`, `@port`, `@adapter`, `@task`, `@io`:
 
 ```croft
-@export
-@port
+@export, @port
 fn pressed(): Key
 ```
 
