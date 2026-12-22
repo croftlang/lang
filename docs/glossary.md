@@ -37,16 +37,20 @@ not a C header file, such as the `program.h` Croft writes.
 A line above a declaration that starts with `@` and says something about
 it, such as `@export`. It can take arguments in brackets after its name,
 and each argument is a name, such as `limit` or `snake.tile`, or a literal.
-Croft knows seven: [`@export`](#export), [`@extern`](#extern), [`@io`](#io),
-[`@port`](#port), [`@adapter`](#adapter), [`@task`](#task) and `@signature` (see
-[Signature](#signature)). Any other is an error. A declaration can have
-several, one to a line, in any order:
+Croft knows six: [`@export`](#export), [`@extern`](#extern), [`@io`](#io),
+[`@port`](#port), [`@adapter`](#adapter) and [`@task`](#task). Any other is
+an error. A declaration can have several, one to a line, in any order:
 
 ```croft
 @export
 @port
 fn pressed(): Key
 ```
+
+A keyword makes a kind of declaration, and a decorator adds to one without
+changing what kind it is. So `@io` on a function lets it reach ports, but it's
+still a function, while a [named signature](#signature) is a type of its own
+and starts with the `signature` keyword.
 
 ### Export
 `@export` on the line above a declaration lets other modules use it:
@@ -69,8 +73,8 @@ A module that uses an exported function must be able to use what it takes
 and gives back, so each type its own module declares in an exported
 function's parameters or result needs `@export` too. Otherwise it's an
 error that names the type, such as "exported function `first` gives back
-`Cell`, which isn't exported". The same goes for a `@port` or
-`@signature` function.
+`Cell`, which isn't exported". The same goes for a `@port` function and a
+named signature.
 
 `@export` only says who may use a declaration. Every call to an exported
 function is still Croft the compiler can see, so it's built like any other
@@ -97,7 +101,7 @@ of the compiler's sight, so its parameters and result keep the sizes
 written on them rather than ones worked out from Croft's calls. C may pass it
 any number, so it takes each whole number as a `croft_int` and checks every
 argument itself. It goes on a function with a body and no type parameters,
-not on a `@port`, `@adapter`, `@signature` or `@task` function.
+not on a `@port`, `@adapter` or `@task` function or a named signature.
 
 `@extern` doesn't let other modules use the function: write `@export`
 above it too for that. When Croft calls it with arguments it has already
@@ -149,15 +153,16 @@ with one statement, the string literal `"Hello, World"`.
 ### Declaration
 Something a program names and defines: a struct, enum, error, constant,
 constraint, function, channel or module `let mut`. It starts with its
-keyword, such as `fn`, `struct`, `error` or `let`. Ports, adapters, tasks and named
-signatures are functions with a decorator above them.
+keyword, such as `fn`, `struct`, `error`, `signature` or `let`. Ports,
+adapters and tasks are functions with a decorator above them.
 
 ### Keyword
 A word the language reserves, such as `fn`, `struct`, `let`, `mut`, `if` or
 `match`. It can't be used as a name. Words such as `from`, `as` and
 `channel` are only special in one place, so they stay ordinary names
-elsewhere. `error` is special only where a declaration starts, as in
-`error Closed`, so a parameter or a `let` can be called `error`. Words Croft has dropped, such as `where`, `each`, `with`, `value`
+elsewhere. `error` and `signature` are special only where a declaration
+starts, as in `error Closed` or `signature Handler(request: Request): Response`,
+so a parameter, a field or a `let` can be called `error` or `signature`. Words Croft has dropped, such as `where`, `each`, `with`, `value`
 and `include`, are names again. A decorator's name, such as `port` or `io`, isn't a keyword.
 
 ### Comment
@@ -176,14 +181,18 @@ type parameters, the parameters and the return type, as in
 `fn first_or<T>(items: List<T>, fallback: T): T`. A port is a function
 written as its signature only.
 
-A named signature is a signature given a name of its own, a function with
-`@signature` above it and no body, so it can be used as a type. It's named
-in PascalCase, as types are:
+A named signature is a signature given a name of its own, so it can be used
+as a type. It's written as a `fn` line with the `signature` keyword in place
+of `fn` and no body, and it's named in PascalCase, as types are:
 
 ```croft
-@signature
-fn Handler(request: Request): Response
+signature Handler(request: Request): Response
 ```
+
+Other decorators go on the lines above it, as they do on any declaration:
+`@export` to share it with other modules, and `@io` for one whose functions
+may reach ports. It lists its parameters even when it has none,
+`signature Tick()`.
 
 A parameter, a `let`, a list item, a constant, a struct's field or a variant's
 field of that type holds a function, and calling it, `handler(request)`, runs
@@ -200,8 +209,7 @@ it:
 
 ```croft
 @io
-@signature
-fn Handler(ctx: Context): Result<Body, HttpError>
+signature Handler(ctx: Context): Result<Body, HttpError>
 ```
 
 Inside a task, a call through an `@io` one runs to its end without pausing
@@ -219,8 +227,8 @@ counts every function used as that named signature where it can't tell.
 A list of functions of one named signature, run one after another, where
 each decides whether the rest run. The named signature's last parameter is
 a `Next`, which names the named signature that ends the chain:
-`@signature fn Middleware(ctx: Context, next: Next<Handler>): Result<Body,
-HttpError>`, with `@signature fn Handler(ctx: Context): Result<Body,
+`signature Middleware(ctx: Context, next: Next<Handler>): Result<Body,
+HttpError>`, with `signature Handler(ctx: Context): Result<Body,
 HttpError>`. The chain's named signature takes the same parameters as its
 end, then the `Next`, and gives back the same. Calling the `Next`,
 `next(ctx)`, runs the rest of the chain and gives back what that gives: it
@@ -686,8 +694,9 @@ With no return type, a function gives back `Unit`. A function is
 [pure](#pure-function) unless it has [`@io`](#io) above it. Calls in the
 same module name it alone, `next_to(head, Direction.Up)`, and other modules
 import it or write it with its module in front, as `snake.tile` names
-`snake`'s `tile`. A function with no body is a [port](#port), or a named
-signature with `@signature` (see Signature).
+`snake`'s `tile`. A function with no body is a [port](#port). A function
+type with no body is a [named signature](#signature), written with
+`signature` in place of `fn`.
 
 ### Pure function
 A function without `@io`, which gives back the same result for the same
@@ -731,7 +740,7 @@ fn head(snake: Snake): Position {
 ```
 
 A body is an expression with no `else`. A function with no body must have
-`@port` or `@signature` above it, and a named constraint's body takes braces
+`@port` above it, and a named constraint's body takes braces
 too. A constant and a module `let mut` still take `=`, since what follows
 them is a value rather than a body. No body calls itself, directly or through others: each call needs room on
 the stack, so with no calls going round in a circle every program's stack has
