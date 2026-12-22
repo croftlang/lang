@@ -17,7 +17,14 @@ impl Parser {
     /// old `private`.
     pub(super) fn parse_function(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
         self.reject_private(owner)?;
-        self.parse_signature(owner)
+        self.parse_signature(owner, FunctionKind::Function)
+    }
+
+    /// `signature Handler(request: Request): Response`: a named signature,
+    /// written as a `fn` line with `signature` in place of `fn` and no body.
+    pub(super) fn parse_named_signature(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
+        let signature = self.parse_signature(owner, FunctionKind::Signature)?;
+        self.check_named_signature(signature)
     }
 
     /// `private` in front of a function or an operation. It once kept a service's operation to its own service,
@@ -37,16 +44,19 @@ impl Parser {
         Err(Diagnostic::new(owner.private_message(&name), self.span()))
     }
 
-    /// A function, port function or named signature. `owner`
+    /// A function, port function or named signature, which starts with
+    /// `fn`, or with `signature` when `kind` is a named signature. `owner`
     /// decides what the old `fn private name` form is told.
-    fn parse_signature(&mut self, owner: Owner) -> ParseResult<FunctionDecl> {
+    fn parse_signature(&mut self, owner: Owner, kind: FunctionKind) -> ParseResult<FunctionDecl> {
         let doc = self.doc();
-
-        self.expect_keyword(Keyword::Fn)?;
-
-        let kind = FunctionKind::Function;
-
-        self.reject_private_after_fn(kind, owner)?;
+        let word = if kind == FunctionKind::Signature {
+            self.expect_word("signature")?;
+            "signature"
+        } else {
+            self.expect_keyword(Keyword::Fn)?;
+            self.reject_private_after_fn(kind, owner)?;
+            "fn"
+        };
 
         let name = self.expect_identifier()?;
         let type_parameters = self.parse_type_parameters()?;
@@ -70,7 +80,7 @@ impl Parser {
         let has_brackets = parameters.is_some();
 
         let signature = || {
-            let mut text = format!("fn {}", name.name);
+            let mut text = format!("{word} {}", name.name);
 
             if has_parameters {
                 text.push_str("(...)");
@@ -88,6 +98,16 @@ impl Parser {
 
             text
         };
+
+        if self.check(&TokenKind::Equal) && kind == FunctionKind::Signature {
+            let message = format!(
+                "a named signature is a type, so it has no body: end `{}` after its result \
+                 type, and write a function that fits it to give one",
+                name.name
+            );
+
+            return Err(Diagnostic::new(message, self.span()));
+        }
 
         if self.check(&TokenKind::Equal) {
             return Err(self.body_after_equals(&signature()));
@@ -117,12 +137,9 @@ impl Parser {
         })
     }
 
-    /// `@signature fn Handler(request: Request): Response`. A named
-    /// signature is only a type, so it has no body, and it can't be generic yet.
-    pub(super) fn check_named_signature(
-        &mut self,
-        signature: FunctionDecl,
-    ) -> ParseResult<FunctionDecl> {
+    /// `signature Handler(request: Request): Response`. A named signature
+    /// is only a type, so it has no body, and it can't be generic yet.
+    fn check_named_signature(&mut self, signature: FunctionDecl) -> ParseResult<FunctionDecl> {
         if !signature.type_parameters.is_empty() {
             let message = format!(
                 "named signature `{}` can't have type parameters yet: write one for each type it's used with",
@@ -134,7 +151,7 @@ impl Parser {
 
         if signature.parameters.is_none() {
             let message = format!(
-                "a named signature lists its parameters, even when it has none: `fn {}()`",
+                "a named signature lists its parameters, even when it has none: `signature {}()`",
                 signature.name.name
             );
 

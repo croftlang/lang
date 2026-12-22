@@ -7,7 +7,7 @@ use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Each removed declaration, and what to write instead.
-const REMOVED_DECLARATIONS: [(&str, &str); 16] = [
+const REMOVED_DECLARATIONS: [(&str, &str); 15] = [
     (
         "value",
         "write `struct` instead, as in `struct Booking { ... }` or `struct Pence: Int & Range(0, 999)`",
@@ -29,10 +29,6 @@ const REMOVED_DECLARATIONS: [(&str, &str); 16] = [
         "adapter",
         "write each operation as a `fn` with `@adapter(module.port_function)` above it, \
          and each field as a `let mut` in its module",
-    ),
-    (
-        "signature",
-        "write a `fn` with no body and `@signature` above it",
     ),
     ("aggregate", "use a `struct` and functions"),
     ("entity", "use a `struct`"),

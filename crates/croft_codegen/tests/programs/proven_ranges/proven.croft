@@ -8,8 +8,7 @@ module proven
 import { to_int } from std.text
 import { arguments, print } from std.console
 
-@signature
-fn Step(n: Int & Range(0, 100)): Int
+signature Step(n: Int & Range(0, 100)): Int
 
 fn capped(a: Int): Int & Range(0, 100) {
   if a > 100 {

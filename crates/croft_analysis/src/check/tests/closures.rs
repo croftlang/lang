@@ -8,8 +8,8 @@ use super::{assert_error, errors};
 fn shipping(extra: &str) -> String {
     format!(
         "module shipping\n\
-         @signature\nfn Fare(miles: Int & Range(0, 500)): Int\n\
-         @signature\nfn Greeting(name: String): String\n\
+         signature Fare(miles: Int & Range(0, 500)): Int\n\
+         signature Greeting(name: String): String\n\
          struct Route {{\n name: String & Length(0, 32)\n fare: Fare\n}}\n\
          {extra}\n"
     )
@@ -33,7 +33,7 @@ fn a_lambda_given_as_a_value_copies_what_it_reads() {
 #[test]
 fn a_closure_calls_a_function_value_it_copied() {
     let source = shipping(
-        "@signature\nfn Doubled(miles: Int & Range(0, 500)): Int\n\
+        "signature Doubled(miles: Int & Range(0, 500)): Int\n\
          fn twice(fare: Fare): Doubled { miles -> fare(miles) * 2 }",
     );
 
@@ -67,7 +67,7 @@ fn a_closure_cant_copy_a_let_mut_that_changes() {
 fn a_closure_cant_copy_a_next() {
     assert_error(
         &shipping(
-            "@signature\nfn Finish(miles: Int & Range(0, 500)): Int\n\
+            "signature Finish(miles: Int & Range(0, 500)): Int\n\
              fn kept(miles: Int & Range(0, 500), next: Next<Finish>): Int {\n\
              let later: Fare = m -> next(m)\n\
              1\n\

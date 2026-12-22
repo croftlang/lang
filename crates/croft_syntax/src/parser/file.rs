@@ -9,26 +9,19 @@
 use super::behaviour::Owner;
 use super::channel::snake_case;
 use super::{ParseResult, Parser};
-use crate::ast::{
-    ContextDecl, ContextItem, Decorator, File, FunctionKind, Identifier, ImportDecl, Path,
-};
+use crate::ast::{ContextDecl, ContextItem, Decorator, File, Identifier, ImportDecl, Path};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
 
 /// Every decorator Croft knows.
-const DECORATORS: [&str; 7] = [
-    "export",
-    "extern",
-    "port",
-    "adapter",
-    "signature",
-    "task",
-    "io",
-];
+const DECORATORS: [&str; 6] = ["export", "extern", "port", "adapter", "task", "io"];
 
 /// The decorators that say what a function is. A function has at most one.
-const FUNCTION_KINDS: [&str; 4] = ["port", "adapter", "signature", "task"];
+const FUNCTION_KINDS: [&str; 3] = ["port", "adapter", "task"];
+
+/// The decorators a named signature may have above it.
+const SIGNATURE_DECORATORS: [&str; 2] = ["export", "io"];
 
 /// What an old `export { ... }` list gets: the decorator replaced it.
 pub(super) const EXPORT_LIST_REMOVED: &str =
@@ -124,12 +117,14 @@ impl Parser {
             return Err(Diagnostic::new(EXPORT_LIST_REMOVED, self.span()));
         }
 
-        // `channel` and `error` are only special here, so a program can
-        // still name a value `channel` or `error`.
+        // `channel`, `error` and `signature` are only special here, so a
+        // program can still name a value `channel`, `error` or `signature`.
         let item = if self.check_word("channel") && named {
             ContextItem::Channel(self.parse_channel()?)
         } else if self.check_word("error") && named {
             self.parse_error()?
+        } else if self.check_word("signature") && named {
+            self.parse_signature_item(module, &decorators)?
         } else {
             self.parse_keyword_item(module, &decorators)?
         };
@@ -196,6 +191,44 @@ impl Parser {
         Ok(item)
     }
 
+    /// `signature Handler(request: Request): Response`, with the decorators
+    /// above it, which may only be `@io` and `@export`.
+    fn parse_signature_item(
+        &mut self,
+        module: &str,
+        decorators: &[Decorator],
+    ) -> ParseResult<ContextItem> {
+        let name = match &self.peek_nth(1).kind {
+            TokenKind::Identifier(name) => name.clone(),
+            _ => String::new(),
+        };
+
+        let misplaced =
+            (decorators.iter()).find(|d| !SIGNATURE_DECORATORS.contains(&d.name.name.as_str()));
+
+        if let Some(decorator) = misplaced {
+            let message = if decorator.name.name == "extern" {
+                format!(
+                    "`@extern` can't go on a named signature: C outside the program can only \
+                     call a plain function with a body, such as `fn {name}(...) {{ ... }}`"
+                )
+            } else {
+                format!(
+                    "`@{}` can't go on named signature `{name}`: only `@io` and `@export` \
+                     go above a `signature`",
+                    decorator.name.name
+                )
+            };
+
+            return Err(Diagnostic::new(message, decorator.name.span));
+        }
+
+        let mut signature = self.parse_named_signature(Owner::Context(module))?;
+        signature.decorators = decorators.to_vec();
+
+        Ok(ContextItem::Signature(signature))
+    }
+
     /// The decorators before a declaration, `@export` or `@name(arguments)`,
     /// on the lines above it or in front of it on its own line. Each may be
     /// written once. A comment above the first is the declaration's doc.
@@ -216,10 +249,14 @@ impl Parser {
                 Vec::new()
             };
 
+            if name.name == "signature" {
+                return Err(self.old_signature(name.span));
+            }
+
             if !DECORATORS.contains(&name.name.as_str()) {
                 let message = format!(
                     "there's no decorator `@{}`: they're `@export`, `@extern`, `@port`, \
-                     `@adapter(...)`, `@signature`, `@task` and `@io`",
+                     `@adapter(...)`, `@task` and `@io`",
                     name.name
                 );
 
@@ -256,8 +293,121 @@ impl Parser {
         Ok(decorators)
     }
 
+    /// The error for the old `@signature fn Handler(...)` at `at`, showing
+    /// the `signature` line that replaced it with the function's own name,
+    /// parameters and result, read from the tokens after any other
+    /// decorators. The parser stays where it is, since this ends the parse.
+    fn old_signature(&self, at: crate::span::Span) -> Diagnostic {
+        let mut start = self.position;
+
+        // Skip any decorators still to come, such as the `@io` of
+        // `@signature @io`, with their arguments.
+        while self
+            .tokens
+            .get(start)
+            .is_some_and(|t| t.kind == TokenKind::At)
+        {
+            start += 2;
+
+            if self
+                .tokens
+                .get(start)
+                .is_some_and(|t| t.kind == TokenKind::LeftParen)
+            {
+                let mut depth = 0;
+
+                while let Some(token) = self.tokens.get(start) {
+                    start += 1;
+
+                    match token.kind {
+                        TokenKind::LeftParen => depth += 1,
+                        TokenKind::RightParen => depth -= 1,
+                        _ => {}
+                    }
+
+                    if depth == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+
+        let written = (self.tokens.get(start))
+            .filter(|t| t.kind == TokenKind::Keyword(Keyword::Fn))
+            .and_then(|_| self.signature_text(start + 1));
+
+        let line = written.unwrap_or_else(|| "Handler(request: Request): Response".to_string());
+        let message = format!(
+            "`@signature` was removed from Croft: a named signature is a type, so it has its \
+             own keyword: write `signature {line}`"
+        );
+
+        Diagnostic::new(message, at)
+    }
+
+    /// A function's signature as written from token `start`, its name, up
+    /// to its body or the next declaration, on one line: `Handler(request:
+    /// Request): Response`. Nothing when no name starts there.
+    fn signature_text(&self, start: usize) -> Option<String> {
+        if !matches!(self.tokens.get(start)?.kind, TokenKind::Identifier(_)) {
+            return None;
+        }
+
+        let mut end = start + 1;
+        let mut depth = 0i32;
+
+        while let Some(token) = self.tokens.get(end) {
+            match token.kind {
+                TokenKind::LeftParen | TokenKind::LeftBracket => depth += 1,
+                TokenKind::RightParen | TokenKind::RightBracket => depth -= 1,
+                TokenKind::LeftBrace | TokenKind::EndOfFile if depth <= 0 => break,
+                _ if depth <= 0 && token.newline_before => break,
+                _ => {}
+            }
+
+            end += 1;
+        }
+
+        let from = self.offset_of(self.tokens[start].span)?;
+        let to = self.offset_of(self.tokens.get(end)?.span)?;
+        let lines = self.source.get(from..to)?.lines();
+        let code: Vec<&str> = lines
+            .map(|line| line.split("//").next().unwrap_or(""))
+            .collect();
+        let mut text = code
+            .join(" ")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        for (spaced, tight) in [("( ", "("), (" )", ")"), (",)", ")")] {
+            text = text.replace(spaced, tight);
+        }
+
+        Some(text)
+    }
+
+    /// The byte offset in the source where `span` starts.
+    fn offset_of(&self, span: crate::span::Span) -> Option<usize> {
+        let mut offset = 0;
+
+        for (number, line) in self.source.split('\n').enumerate() {
+            if number + 1 == span.line as usize {
+                let column: usize = (line.chars().take(span.column as usize - 1))
+                    .map(char::len_utf8)
+                    .sum();
+
+                return Some(offset + column);
+            }
+
+            offset += line.len() + 1;
+        }
+
+        None
+    }
+
     /// A `fn` with the decorators above it, which say what it is: a port
-    /// function or named signature, with no body, or a function with one.
+    /// function, with no body, or a function with one.
     fn parse_decorated_function(
         &mut self,
         module: &str,
@@ -285,13 +435,6 @@ impl Parser {
             return Err(error);
         }
 
-        if function.has("signature") {
-            function.kind = FunctionKind::Signature;
-            return Ok(ContextItem::Signature(
-                self.check_named_signature(function)?,
-            ));
-        }
-
         if function.has("port") {
             if let Some(body) = &function.body {
                 let message = format!(
@@ -312,7 +455,8 @@ impl Parser {
         if function.body.is_none() && !function.has("port") {
             let message = format!(
                 "`{name}` has no body: write it in braces after the signature, \
-                 `fn {name}(...) {{ ... }}`, or put `@port` or `@signature` above it"
+                 `fn {name}(...) {{ ... }}`, put `@port` above it for a port function, \
+                 or write `signature` in place of `fn` for a named signature"
             );
 
             return Err(Diagnostic::new(message, function.name.span));

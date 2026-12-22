@@ -545,7 +545,7 @@ fn explains_a_body_written_after_equals() {
 #[test]
 fn explains_that_a_signature_has_no_body() {
     assert_eq!(
-        parse_error("module shipping\n@signature\nfn Checked(miles: Int): Int {\n  miles > 0\n}\n"),
+        parse_error("module shipping\nsignature Checked(miles: Int): Int {\n  miles > 0\n}\n"),
         "a named signature is a type, so it has no body: take the braces off `Checked`, and write a function that fits it to give one"
     );
 }
@@ -555,7 +555,7 @@ fn explains_that_a_signature_has_no_body() {
 fn asks_for_a_body_or_a_decorator() {
     assert_eq!(
         parse_error("module shipping\nfn fare(n: Int): Int\n"),
-        "`fare` has no body: write it in braces after the signature, `fn fare(...) { ... }`, or put `@port` or `@signature` above it"
+        "`fare` has no body: write it in braces after the signature, `fn fare(...) { ... }`, put `@port` above it for a port function, or write `signature` in place of `fn` for a named signature"
     );
 }
 

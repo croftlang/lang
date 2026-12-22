@@ -10,12 +10,9 @@ import { print } from std.console
 
 error WrongAnswer
 
-@signature
-fn Fare(miles: Int & Range(0, 500)): Int
-@signature
-fn Greeting(name: String): String & Length(0, 40)
-@signature
-fn Checked(miles: Int): Result<Int, WrongAnswer>
+signature Fare(miles: Int & Range(0, 500)): Int
+signature Greeting(name: String): String & Length(0, 40)
+signature Checked(miles: Int): Result<Int, WrongAnswer>
 
 struct Route {
   name: String & Length(0, 32)
@@ -84,8 +81,7 @@ fn twice(checked: Checked, miles: Int): Result<Int, WrongAnswer> {
 // Written in the service, so it holds operations, and calls the
 // service's ports, narrowed to `Console`.
 @io
-@signature
-fn Say(line: String): Unit
+signature Say(line: String): Unit
 
 @io
 fn say(line: String): Unit {

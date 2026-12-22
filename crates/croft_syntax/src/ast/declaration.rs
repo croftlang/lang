@@ -37,7 +37,7 @@ pub enum ContextItem {
     Error(RecordDecl),
     Const(ConstDecl),
     Constraint(ConstraintDecl),
-    /// `@signature fn Handler(request: Request): Response`: a function type.
+    /// `signature Handler(request: Request): Response`: a function type.
     Signature(FunctionDecl),
     /// A function, with what its decorators say: `@port` for a port
     /// function, `@adapter(...)` for an adapter, `@task`, `@io`.

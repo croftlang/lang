@@ -44,7 +44,7 @@ fn reads_the_port_an_adapter_fills() {
 
 #[test]
 fn reads_a_named_signature_and_a_task() {
-    let source = "module site\n@io @signature\nfn Handler(request: Request): Response\n\n@task\nfn quote(route: Route) { Unit }\n";
+    let source = "module site\n@io\nsignature Handler(request: Request): Response\n\n@task\nfn quote(route: Route) { Unit }\n";
     let file = parse_ok(source);
     let items = &only_context(&file).items;
 
@@ -63,11 +63,71 @@ fn reads_a_named_signature_and_a_task() {
 }
 
 #[test]
+fn reads_signature_as_a_name_outside_a_declaration() {
+    let source = "module site\nstruct Sent {\n  signature: String & Length(0, 8)\n}\n\nfn signature(signature: Int): Int {\n  let signature = signature + 1\n  signature\n}\n";
+    let file = parse_ok(source);
+    let items = &only_context(&file).items;
+
+    assert!(matches!(&items[0], ContextItem::Value(_)));
+    assert!(matches!(&items[1], ContextItem::Function(f) if f.name.name == "signature"));
+}
+
+#[test]
+fn shows_the_signature_line_that_replaced_the_decorator() {
+    let cases = [
+        (
+            "module site\n@signature\nfn Handler(request: Request): Response\n",
+            "`@signature` was removed from Croft: a named signature is a type, so it has its own keyword: write `signature Handler(request: Request): Response`",
+        ),
+        (
+            "module site\n@io @signature\nfn Note(entry: String): Unit\n",
+            "`@signature` was removed from Croft: a named signature is a type, so it has its own keyword: write `signature Note(entry: String): Unit`",
+        ),
+        (
+            "module site\n@signature @export\nfn Fare(\n  miles: Int & Range(0, 500),\n): Int // a fare\n\nfn f() { 1 }\n",
+            "`@signature` was removed from Croft: a named signature is a type, so it has its own keyword: write `signature Fare(miles: Int & Range(0, 500)): Int`",
+        ),
+        (
+            "module site\n@signature\nstruct Spot { x: Int }\n",
+            "`@signature` was removed from Croft: a named signature is a type, so it has its own keyword: write `signature Handler(request: Request): Response`",
+        ),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
+    }
+}
+
+#[test]
+fn keeps_a_signature_to_io_and_export() {
+    let cases = [
+        (
+            "module m\n@task\nsignature Handler(n: Int): Int\n",
+            "`@task` can't go on named signature `Handler`: only `@io` and `@export` go above a `signature`",
+        ),
+        (
+            "module m\n@port\nsignature Handler(n: Int): Int\n",
+            "`@port` can't go on named signature `Handler`: only `@io` and `@export` go above a `signature`",
+        ),
+    ];
+
+    for (source, message) in cases {
+        assert_eq!(parse_error(source), message, "{source}");
+    }
+
+    let file = parse_ok("module m\n@export @io\nsignature Handler(n: Int): Int\n");
+    let items = &only_context(&file).items;
+
+    assert!(matches!(&items[0], ContextItem::Signature(s) if s.has("io")));
+    assert!(matches!(&items[1], ContextItem::Export(_)));
+}
+
+#[test]
 fn reports_decorators_written_wrongly() {
     let cases = [
         (
             "module m\n@pure\nfn f() { 1 }\n",
-            "there's no decorator `@pure`: they're `@export`, `@extern`, `@port`, `@adapter(...)`, `@signature`, `@task` and `@io`",
+            "there's no decorator `@pure`: they're `@export`, `@extern`, `@port`, `@adapter(...)`, `@task` and `@io`",
         ),
         ("module m\n@io(fast)\nfn f() { 1 }\n", "`@io` takes no arguments"),
         (
@@ -126,8 +186,8 @@ fn reports_extern_where_c_cant_call_it() {
             "`@extern` can't go on an `@adapter` function: C outside the program can only call a plain function with a body, such as `fn print(...) { ... }`",
         ),
         (
-            "module m\n@signature @extern\nfn Handler(n: Int): Int\n",
-            "`@extern` can't go on a `@signature` function: C outside the program can only call a plain function with a body, such as `fn Handler(...) { ... }`",
+            "module m\n@extern\nsignature Handler(n: Int): Int\n",
+            "`@extern` can't go on a named signature: C outside the program can only call a plain function with a body, such as `fn Handler(...) { ... }`",
         ),
         (
             "module m\n@extern @task\nfn f(n: Int) { Unit }\n",
@@ -154,16 +214,20 @@ fn reports_extern_where_c_cant_call_it() {
 #[test]
 fn a_signature_has_no_body_or_type_parameters() {
     assert_eq!(
-        parse_error("module site\n@signature\nfn Handler(request: Request): Response { request }\n"),
+        parse_error("module site\nsignature Handler(request: Request): Response { request }\n"),
         "a named signature is a type, so it has no body: take the braces off `Handler`, and write a function that fits it to give one"
     );
     assert_eq!(
-        parse_error("module site\n@signature\nfn Pick<T>(item: T): T\n"),
+        parse_error("module site\nsignature Pick<T>(item: T): T\n"),
         "named signature `Pick` can't have type parameters yet: write one for each type it's used with"
     );
     assert_eq!(
-        parse_error("module site\n@signature\nfn Tick: Int\n"),
-        "a named signature lists its parameters, even when it has none: `fn Tick()`"
+        parse_error("module site\nsignature Tick: Int\n"),
+        "a named signature lists its parameters, even when it has none: `signature Tick()`"
+    );
+    assert_eq!(
+        parse_error("module site\nsignature Tick(): Int = { 1 }\n"),
+        "a named signature is a type, so it has no body: end `Tick` after its result type, and write a function that fits it to give one"
     );
 }
 
@@ -237,10 +301,6 @@ fn shows_what_replaced_services_ports_adapters_calls_and_set() {
         (
             "module m\nadapter Lcd for Screen {\n  fn clear() { Unit }\n}\n",
             "`adapter` was removed from Croft: write each operation as a `fn` with `@adapter(module.port_function)` above it, and each field as a `let mut` in its module",
-        ),
-        (
-            "module m\nsignature Handler(request: Int): Int\n",
-            "`signature` was removed from Croft: write a `fn` with no body and `@signature` above it",
         ),
         (
             "module m\nfn play() {\n  calls { Screen }\n} = Unit\n",

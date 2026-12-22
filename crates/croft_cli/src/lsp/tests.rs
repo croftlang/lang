@@ -61,6 +61,30 @@ fn hover_shows_a_functions_signature_and_doc() {
 }
 
 #[test]
+fn hover_shows_a_named_signature_with_its_decorators() {
+    let original = std::fs::read_to_string(snake().join("snake/game.croft")).unwrap();
+    let text = format!(
+        "{original}\n// Counts something up.\n@export @io\nsignature Ticker(count: Int): Int\n\n\
+         fn ticked(ticker: Ticker): Int {{\n  1\n}}\n"
+    );
+    let (session, path) = checked("snake/game.croft", Some(&text));
+    let state = session.project_for(&path).expect("checked");
+    let hover = hover_at(state, &path, "fn ticked(ticker: Ticker)", "Ticker");
+
+    assert!(
+        hover.starts_with("```croft\n@io\nsignature Ticker(count: Int): Int\n```"),
+        "{hover}"
+    );
+    assert!(hover.contains("Counts something up."), "{hover}");
+
+    let hover = hover_at(state, &path, "signature Ticker", "Ticker");
+    assert!(
+        hover.contains("signature Ticker(count: Int): Int"),
+        "{hover}"
+    );
+}
+
+#[test]
 fn a_called_port_goes_to_its_port() {
     let (session, path) = checked("snake/play.croft", None);
     let state = session.project_for(&path).expect("checked");
@@ -332,7 +356,16 @@ fn completes_names_in_scope() {
 fn offers_only_the_words_the_parser_reads() {
     let offered = completions("let key = pressed()", "");
 
-    for word in ["from", "as", "for", "in", "when", "error", "channel"] {
+    for word in [
+        "from",
+        "as",
+        "for",
+        "in",
+        "when",
+        "error",
+        "channel",
+        "signature",
+    ] {
         assert!(offered.iter().any(|o| o == word), "{word} in {offered:?}");
     }
 

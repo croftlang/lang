@@ -7530,7 +7530,7 @@ fn checks_a_lambdas_signature_constraints() {
         "{program}"
     );
 
-    let lambda = function_body(&program, "void lambdas_lambda_0_0_63_24(");
+    let lambda = function_body(&program, "void lambdas_lambda_0_0_57_24(");
     let check = lambda.find("croft_check_lambdas_Step(p_n);").expect(lambda);
     let multiply = lambda
         .find("(*out) = ((croft_int) p_n * 20000000L);")

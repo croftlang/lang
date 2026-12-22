@@ -88,10 +88,10 @@ fn writes_a_type_arguments_constraint_inside_its_brackets() {
 }
 
 #[test]
-fn writes_a_signature_as_a_function_with_no_body() {
-    let source = "module a\n@signature\nfn Fare( miles:Int & Range(0,500) ):Int\n@signature\nfn Timed(at: Int): Int\n";
+fn writes_a_named_signature_as_a_line_with_no_body() {
+    let source = "module a\nsignature Fare( miles:Int & Range(0,500) ):Int\n@io\n  signature Timed(at: Int): Int\n";
 
-    let expected = "module a\n@signature\nfn Fare(miles: Int & Range(0, 500)): Int\n@signature\nfn Timed(at: Int): Int\n";
+    let expected = "module a\nsignature Fare(miles: Int & Range(0, 500)): Int\n@io\nsignature Timed(at: Int): Int\n";
 
     assert_eq!(formatted(source), expected);
     assert_eq!(formatted(expected), expected);

@@ -8,7 +8,7 @@ use super::{assert_error, errors};
 fn shipping(extra: &str) -> String {
     format!(
         "module shipping\n\
-         @signature\nfn Fare(miles: Int & Range(0, 500)): Int\n\
+         signature Fare(miles: Int & Range(0, 500)): Int\n\
          struct Route {{\n name: String & Length(0, 32)\n fare: Fare\n}}\n\
          fn flat(miles: Int & Range(0, 500)): Int {{ 12 }}\n\
          fn by_mile(miles: Int & Range(0, 500)): Int {{ miles * 2 }}\n\
@@ -144,7 +144,7 @@ fn a_call_through_a_field_reaches_only_what_that_field_is_given() {
     // middleware with the same function. No route has the router in its
     // list, so there's no circle.
     let source = shipping(
-        "@signature\nfn Step(miles: Int): Int\n\
+        "signature Step(miles: Int): Int\n\
          struct Config {\n steps: List<Step> & Length(0, 4)\n}\n\
          struct Leg {\n steps: List<Step> & Length(0, 4) = []\n}\n\
          const LEGS: List<Leg> & Length(0, 2) = [Leg { steps: [] }]\n\
@@ -179,12 +179,12 @@ fn a_call_through_a_value_from_anywhere_reaches_every_function_given_as_it() {
 fn a_signatures_constraint_arguments_are_checked() {
     let source = shipping(
         "constraint AtLeast(number: Int, least: Int) { number >= least }\n\
-         @signature\nfn Leg(start: Int, end: Int & AtLeast(\"start\")): Int",
+         signature Leg(start: Int, end: Int & AtLeast(\"start\")): Int",
     );
 
     assert_error(&source, "expected `Int`, found `String`");
 
-    let reading = shipping("@signature\nfn Leg(start: Int): Int & Range(0, start)");
+    let reading = shipping("signature Leg(start: Int): Int & Range(0, start)");
 
     assert_error(
         &reading,
@@ -200,7 +200,7 @@ fn a_signatures_constraint_arguments_are_checked() {
 fn a_signatures_constraint_with_or_needs_a_result() {
     let source = shipping(
         "error TooFar\n\
-         @signature\nfn Leg(miles: Int & Range(0, 500) or TooFar): Int",
+         signature Leg(miles: Int & Range(0, 500) or TooFar): Int",
     );
 
     assert_error(
@@ -210,7 +210,7 @@ fn a_signatures_constraint_with_or_needs_a_result() {
 
     let fits = shipping(
         "error TooFar\n\
-         @signature\nfn Leg(miles: Int & Range(0, 500) or TooFar): Result<Int, TooFar>\n\
+         signature Leg(miles: Int & Range(0, 500) or TooFar): Result<Int, TooFar>\n\
          fn go(leg: Leg): Result<Int, TooFar> { leg(600) }\n\
          fn far(): Result<Int, TooFar> { go(miles -> Ok(miles)) }",
     );

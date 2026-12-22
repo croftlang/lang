@@ -1,5 +1,5 @@
-//! Named signatures and `@io`: a pure `@signature` holds only pure
-//! functions and lambdas, an `@io @signature` holds either kind, and only
+//! Named signatures and `@io`: a pure `signature` holds only pure
+//! functions and lambdas, an `@io` one holds either kind, and only
 //! `@io` code calls through an `@io` one.
 
 use super::{assert_error, errors};
@@ -18,7 +18,7 @@ fn office(extra: &str) -> String {
 #[test]
 fn holds_io_functions_and_calls_through_them() {
     let source = office(
-        "@io @signature\nfn Note(entry: String): Unit\n\
+        "@io\nsignature Note(entry: String): Unit\n\
          @io\nfn chime(entry: String) { ring() }\n\
          @io\nfn take(notes: List<Note> & Length(0, 4)) {\n\
          let taken = notes.map(note -> note(\"a\"))\n\
@@ -33,7 +33,7 @@ fn holds_io_functions_and_calls_through_them() {
 fn a_pure_signature_holds_only_pure_functions() {
     assert_error(
         &office(
-            "@signature\nfn Plain(entry: String): Unit\n\
+            "signature Plain(entry: String): Unit\n\
              @io\nfn pick() {\n\
              let plain: Plain = file\n\
              }",
@@ -46,7 +46,7 @@ fn a_pure_signature_holds_only_pure_functions() {
 fn only_io_code_calls_through_an_io_signature() {
     assert_error(
         &office(
-            "@io @signature\nfn Note(entry: String): Unit\n\
+            "@io\nsignature Note(entry: String): Unit\n\
              fn send(note: Note): Unit { note(\"a\") }",
         ),
         "`send` calls through a `Note`, which is `@io`, so it needs `@io`",
@@ -54,7 +54,7 @@ fn only_io_code_calls_through_an_io_signature() {
 
     assert_eq!(
         errors(&office(
-            "@io @signature\nfn Note(entry: String): Unit\n\
+            "@io\nsignature Note(entry: String): Unit\n\
              @io\nfn send(note: Note): Unit { note(\"a\") }"
         )),
         Vec::<String>::new()
@@ -64,7 +64,7 @@ fn only_io_code_calls_through_an_io_signature() {
 #[test]
 fn a_next_of_an_io_signature_is_called_from_io_code() {
     let found = errors(&office(
-        "@io @signature\nfn Note(entry: String): Unit\n\
+        "@io\nsignature Note(entry: String): Unit\n\
          fn passing(entry: String, next: Next<Note>): Unit { next(entry) }",
     ));
 
@@ -77,7 +77,7 @@ fn a_next_of_an_io_signature_is_called_from_io_code() {
 #[test]
 fn a_task_calls_through_one_without_pausing() {
     let source = office(
-        "@io @signature\nfn Note(entry: String): Unit\n\
+        "@io\nsignature Note(entry: String): Unit\n\
          @io\nfn open() { spawn note() }\n\
          @task\nfn note() {\n\
          let note: Note = file\n\

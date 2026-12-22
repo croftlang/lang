@@ -9,12 +9,9 @@ import { print } from std.console
 
 error WrongAnswer
 
-@signature
-fn Greeting(name: String): String & Length(0, 80)
-@signature
-fn Fare(miles: Int & Range(0, 500)): Int
-@signature
-fn Doubled(miles: Int & Range(0, 500)): Int
+signature Greeting(name: String): String & Length(0, 80)
+signature Fare(miles: Int & Range(0, 500)): Int
+signature Doubled(miles: Int & Range(0, 500)): Int
 
 struct Route {
   name: String & Length(0, 32)
@@ -48,10 +45,8 @@ fn flat(miles: Int & Range(0, 500)): Int {
   7
 }
 
-@signature
-fn Total(miles: Int & Range(0, 500)): Int
-@signature
-fn Adding(miles: Int & Range(0, 500), next: Next<Total>): Int
+signature Total(miles: Int & Range(0, 500)): Int
+signature Adding(miles: Int & Range(0, 500), next: Next<Total>): Int
 
 fn adding(extra: Int & Range(0, 100)): Adding {
   (miles, next) -> next(miles) + extra
