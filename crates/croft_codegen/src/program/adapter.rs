@@ -205,6 +205,7 @@ impl<'a> Generator<'a> {
                         expected.result_constraints,
                         expected.result_type,
                     );
+                    writer.result_what = format!("{}: the result", place.label);
 
                     let length =
                         writer.result_length(&port.context, expected.result_constraints, &result);

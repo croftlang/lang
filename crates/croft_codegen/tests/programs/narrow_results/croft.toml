@@ -1,0 +1,5 @@
+[package]
+name = "narrow_results"
+
+[target.test]
+main = "frames.run"

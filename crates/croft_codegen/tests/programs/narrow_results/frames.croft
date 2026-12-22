@@ -1,0 +1,41 @@
+// Results with a `Range`, given numbers whose values are partly known.
+// The check leaves out an end no number given back can go past, compares
+// the result as an `int` when everything it can be fits one, and is left
+// out when every number given back is inside. A result worked out from a
+// number that can be anything is checked whole. The numbers come from the
+// arguments, so they're only known while running.
+module frames
+
+import { to_int } from std.text
+import { arguments, print } from std.console
+
+// Gives back 0, or 1 to 100: only the top end is checked.
+fn next(frame: Int & Range(0, 99)): Int & Range(0, 99) {
+  if frame == 99 {
+    0
+  }
+
+  frame + 1
+}
+
+// Gives back 0 to 3, which the `Range` holds, so nothing is checked.
+fn beat(frame: Int & Range(0, 99)): Int & Range(0, 3) {
+  frame % 4
+}
+
+// Gives back -1 to 98: only the bottom end is checked.
+fn back(frame: Int & Range(0, 99)): Int & Range(0, 98) {
+  frame - 1
+}
+
+// Gives back any number, so it's checked whole.
+fn doubled(number: Int): Int & Range(0, 100) {
+  number * 2
+}
+
+fn run() {
+  let given = arguments()
+  let a = given.get(0).unwrap_or("0").to_int().unwrap_or(0)
+  let frame: Int & Range(0, 99) = a
+  print("{next(frame)} {beat(frame)} {back(frame)} {doubled(a)}")
+}

@@ -258,6 +258,9 @@ pub struct Writer<'g, 'a> {
     /// (see `kept_result`). One that `croft check` worked out and found
     /// keeps them all isn't checked again.
     pub(crate) result_kept: Option<(Resolved, Vec<ConstraintUse>)>,
+    /// What a broken result check calls the result, such as `next: the
+    /// result`, when the function has `result_check`.
+    pub(crate) result_what: String,
     /// Variables on the stack holding a large map or set, cleared when the
     /// function starts, so they always hold one.
     pub(crate) cleared_first: Vec<String>,
@@ -319,6 +322,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             body_block: false,
             result_check: None,
             result_kept: None,
+            result_what: String::new(),
             cleared_first: Vec::new(),
             looked_up: None,
         }

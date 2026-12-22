@@ -103,6 +103,28 @@ impl<'g, 'a> Writer<'g, 'a> {
         });
     }
 
+    /// Writes a check that stops the program when `value`, a whole number
+    /// that can only be one of `known`, is outside `range`, the `Range`
+    /// written as `written`. An end `known` can't go past isn't tested, and
+    /// the value is compared as an `int` when `known` fits one.
+    pub fn check_known_range(
+        &mut self,
+        value: &str,
+        range: Span,
+        known: Span,
+        written: &str,
+        what: &str,
+    ) {
+        let (low, high) = (Bound::Known(range.low), Bound::Known(range.high));
+
+        let Some(test) = int_range_test(value, &Type::Int, (&low, &high), Some(known)) else {
+            return;
+        };
+
+        let message = self.gen.c_text(&format!("{what} must satisfy {written}"));
+        self.line(format!("CROFT_CHECK({test}, {message});"));
+    }
+
     /// Calls `broken` with the C test of `value` against `constraint`, or of
     /// each of its items in a loop for an `each` constraint, so it can write
     /// what happens when the test is false. `held` has the C variables any
