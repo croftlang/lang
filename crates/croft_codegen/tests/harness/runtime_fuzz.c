@@ -202,31 +202,6 @@ static void within(const char *what, croft_length length, croft_length capacity)
     }
 }
 
-/* Fails unless the 16-bit functions give the text croft_int_to_string
-   gives for the low 16 bits of value, as far as capacity holds, read as a
-   whole number from 0 to 65535 and as one from -32767 to 32767. */
-static void same_digits(croft_int value, char *out, croft_length capacity)
-{
-    char expected[12];
-    croft_length expected_length;
-    croft_length length;
-    unsigned int natural = (unsigned int) ((unsigned long) value & 0xFFFFUL);
-    int whole = (int) ((long) natural - 32768L);
-    if (whole == -32768) {
-        whole = -32767;
-    }
-    croft_int_to_string((croft_int) natural, expected, &expected_length, capacity < 11 ? capacity : 11);
-    croft_u16_to_string(natural, out, &length, capacity);
-    if (length != expected_length || memcmp(out, expected, length) != 0) {
-        fail("u16 to string", (unsigned long) natural);
-    }
-    croft_int_to_string((croft_int) whole, expected, &expected_length, capacity < 11 ? capacity : 11);
-    croft_i16_to_string(whole, out, &length, capacity);
-    if (length != expected_length || memcmp(out, expected, length) != 0) {
-        fail("i16 to string", (unsigned long) natural);
-    }
-}
-
 /* Fails unless the 16-bit functions add the text croft_int_to_string
    gives for the low 16 bits of value, read as a whole number from 0 to
    65535 and as one from -32767 to 32767, after the characters a string
@@ -365,7 +340,6 @@ static void strings(void)
     case 12:
         croft_int_to_string(number(), out, &length, capacity);
         within("int to string", length, capacity);
-        same_digits(number(), out, capacity);
         same_digits_added(number());
         same_text_added();
         croft_int_to_hex(number(), out, &length, capacity);

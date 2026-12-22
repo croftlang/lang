@@ -400,58 +400,6 @@ void croft_int_to_string(croft_int value, char *out, croft_length *length, croft
     *length = kept;
 }
 
-/* The digits of value, which is at most 65535, so it fits an unsigned int
-   on every machine. Each digit is how many times its power of ten can be
-   taken away, so there's no division at all, which a Z80 has to do in a
-   library routine. Codegen calls this for a whole number whose Range it
-   has checked fits. */
-void croft_u16_to_string(unsigned int value, char *out, croft_length *length, croft_length capacity)
-{
-    static const unsigned int powers[] = {10000U, 1000U, 100U, 10U};
-    unsigned char place;
-    unsigned int power;
-    char digit;
-    croft_bool started = 0;
-    croft_length kept = 0;
-    for (place = 0; place < 4; place++) {
-        power = powers[place];
-        digit = '0';
-        while (value >= power) {
-            value -= power;
-            digit++;
-        }
-        if (digit != '0' || started) {
-            started = 1;
-            if (kept < capacity) {
-                out[kept] = digit;
-                kept++;
-            }
-        }
-    }
-    if (kept < capacity) {
-        out[kept] = (char) ('0' + value);
-        kept++;
-    }
-    *length = kept;
-}
-
-/* The digits of value, which is from -32767 to 32767, with a "-" first
-   when it's below zero. */
-void croft_i16_to_string(int value, char *out, croft_length *length, croft_length capacity)
-{
-    unsigned int magnitude = (unsigned int) value;
-    croft_length sign = 0;
-    if (value < 0) {
-        magnitude = 0U - magnitude;
-        if (capacity > 0) {
-            out[0] = '-';
-            sign = 1;
-        }
-    }
-    croft_u16_to_string(magnitude, out + sign, length, (croft_length) (capacity - sign));
-    *length = (croft_length) (*length + sign);
-}
-
 /* Adds count characters of text to the end of the string whose characters
    are at out and whose length is at length. Codegen calls this only on a
    string it has made room in for them, so nothing here checks for room. */

@@ -3,16 +3,14 @@
 //! and all of them are added in turn to one string with room for the
 //! longest each can be, as `+` sizes joined text.
 //!
-//! On a target whose `optimise` is `"speed"`, when that string has room for
-//! every part at its longest, nothing added can be cut off, so the parts
-//! that can be are added onto its end with no check: literal text through
-//! `croft_string_add`, and the digits of a whole number whose `Range` fits
-//! 16 bits through `croft_u16_append` or `croft_i16_append`.
-//! On an 8-bit machine that's several times quicker than making each part
-//! a string of its own and adding it through `croft_string_append`, but
-//! the runtime grows by more than the program saves, so on the Z80 most
-//! programs get bigger. Any other target makes each part a string or a
-//! view and appends it.
+//! When that string has room for every part at its longest, nothing added
+//! can be cut off, so the parts that can be are added onto its end with no
+//! check: literal text through `croft_string_add`, and the digits of a
+//! whole number whose `Range` fits 16 bits through `croft_u16_append` or
+//! `croft_i16_append`. On an 8-bit machine that's several times quicker
+//! than making each part a string of its own and adding it through
+//! `croft_string_append`, and each call is smaller. Any other string
+//! makes each part a string or a view and appends it.
 
 use croft_analysis::Type;
 use croft_syntax::ast::{Expr, InterpolatedPart};
@@ -58,7 +56,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let joined = self.gen.joined_text_type(length);
         let temp = self.temp(&joined);
 
-        if !self.gen.for_speed || length > self.gen.bound(&joined) {
+        if length > self.gen.bound(&joined) {
             self.append_each(&temp, pieces);
             return temp;
         }
@@ -131,10 +129,8 @@ impl<'g, 'a> Writer<'g, 'a> {
             return Piece::View(view, self.gen.bound(&bounded));
         }
 
-        if self.gen.for_speed {
-            if let Some(piece) = self.interpolated_digits(value, &ty) {
-                return piece;
-            }
+        if let Some(piece) = self.interpolated_digits(value, &ty) {
+            return piece;
         }
 
         let (text, digits) = self.number_text(value, &ty);
@@ -197,7 +193,7 @@ pub(super) fn digits_function(span: Span) -> Option<(&'static str, &'static str,
 }
 
 /// The highest whole number an `unsigned int` holds on every machine.
-pub(super) const U16_HIGH: i64 = 65535;
+const U16_HIGH: i64 = 65535;
 
 /// Whether `c` is a whole number written out, such as `42` or `-7L`.
 fn is_number(c: &str) -> bool {

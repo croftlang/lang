@@ -7629,76 +7629,25 @@ const WHOLE_TEXT: [(&str, i32, &str); 33] = [
     ("mixed 5", 0, "5 to you, 6 left   !"),
 ];
 
-/// A whole number whose `Range` fits 16 bits is turned into text by a
-/// runtime function that works in an `unsigned int`, with room for only as
-/// many characters as its `Range` can need. Any other is turned into text
-/// in 32 bits. Each part of a string is made a string or a view of its own
-/// and appended through `croft_string_append`.
+/// A string with room for every part has a 16-bit number's digits added
+/// straight onto its end, and its literal text copied in through
+/// `croft_string_add`, so nothing goes through `croft_string_append`, on a
+/// target built for size as well as one built for speed. A number turned
+/// into text on its own has its digits added to an empty string, and one
+/// whose `Range` doesn't fit 16 bits is turned into text in 32 bits. It
+/// prints what the desktop prints.
 #[test]
-fn turns_a_narrow_whole_number_into_text_in_16_bits() {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/whole_text");
-    let checked = generate(&source, "test", "whole_text");
-    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
-
-    let natural = function_body(&program, "void digits_natural(");
-    assert!(
-        natural.contains("croft_u16_to_string((unsigned int) p_n, CROFT_OUT("),
-        "{natural}"
-    );
-    assert!(natural.contains("croft_text_5 "), "{natural}");
-
-    let signed = function_body(&program, "void digits_signed(");
-    assert!(
-        signed.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
-        "{signed}"
-    );
-    assert!(
-        signed.contains("croft_string_append(croft_string_view_from(\"[\", 1), CROFT_OUT("),
-        "{signed}"
-    );
-    assert!(signed.contains("croft_text_6 "), "{signed}");
-
-    let small = function_body(&program, "void digits_small(");
-    assert!(
-        small.contains("croft_i16_to_string((int) p_n, CROFT_OUT("),
-        "{small}"
-    );
-    assert!(small.contains("croft_text_2 "), "{small}");
-
-    for name in ["wide", "whole"] {
-        let body = function_body(&program, &format!("void digits_{name}("));
-        assert!(
-            body.contains("croft_int_to_string(p_n, CROFT_OUT("),
-            "{body}"
-        );
-        assert!(!body.contains("16_to_string"), "{body}");
+fn adds_text_and_narrow_numbers_onto_a_string() {
+    for target in ["test", "fast"] {
+        adds_text_and_narrow_numbers_for(target);
     }
-
-    let run = function_body(&program, "void digits_run(");
-    assert!(
-        run.contains("croft_u16_to_string((unsigned int) v_frames, CROFT_OUT("),
-        "{run}"
-    );
-    assert!(!run.contains("croft_int_to_string"), "{run}");
-
-    for added in ["croft_string_add", "16_append", "CROFT_END"] {
-        assert!(!program.contains(added), "{added} in\n{program}");
-    }
-
-    runs_whole_text_cases(&checked);
-    fs::remove_dir_all(checked).ok();
 }
 
-/// On a target whose `optimise` is `"speed"`, a string with room for every
-/// part has a 16-bit number's digits added straight onto its end, and its
-/// literal text copied in through `croft_string_add`, so nothing goes
-/// through `croft_string_append`. A number turned into text on its own has
-/// its digits added to an empty string. It prints what the `test` target
-/// prints.
-#[test]
-fn adds_text_and_narrow_numbers_onto_a_string_when_built_for_speed() {
+/// `adds_text_and_narrow_numbers_onto_a_string` for the `whole_text`
+/// target `target`.
+fn adds_text_and_narrow_numbers_for(target: &str) {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/whole_text");
-    let checked = generate(&source, "fast", "whole_text_fast");
+    let checked = generate(&source, target, &format!("whole_text_{target}"));
     let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
 
     let natural = function_body(&program, "void digits_natural(");
