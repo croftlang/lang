@@ -6,7 +6,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Parameter, TypeExpr};
 
 use super::constraints::{CheckPlace, Checked};
-use super::inference::{is_inferable, TooLong, TooLongPlace};
+use super::inference::{is_inferable, TooLong, TooLongPlace, RESULT};
 use super::proven_ranges::Checking;
 
 use super::closure::CAPTURED_PARAMETER;
@@ -480,6 +480,12 @@ impl<'a> Generator<'a> {
             let declared = self.parameter_list(&parameters);
             let functions = writer.task_functions(name, &declared, &parameters, &result, spawned);
             self.tasks.borrow_mut().insert(name.to_string(), functions);
+        }
+
+        // The numbers a whole-number result can be, for its callers (see
+        // `program/inference.rs`).
+        if is_own && self.infers_result_range(found) {
+            self.see_argument_range(found, RESULT, writer.given_back.flatten());
         }
 
         let asked = self.asked_since(before);

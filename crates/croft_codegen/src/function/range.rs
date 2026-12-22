@@ -21,7 +21,7 @@ use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
 use croft_syntax::ast::{Argument, BinaryOp, ConstraintUse, Expr, ExprKind, FunctionDecl, UnaryOp};
 
 use super::block::is_plain_read;
-use super::Writer;
+use super::{Returns, Writer};
 use crate::types::bounds::is_string;
 use crate::types::constant::evaluate;
 use crate::types::width::declared_range;
@@ -317,9 +317,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     });
                 }
 
-                // A function's result keeps to its `Range`.
+                // A function's result keeps to its `Range`, or to the
+                // numbers its body can give back when it has none.
                 if let Some(Meaning::Declared(found)) = self.gen.facts.meaning(value.id) {
-                    return self.gen.result_range(found).map(|span| Known {
+                    let range = (self.gen.result_range(found))
+                        .or_else(|| self.gen.inferred_result_range(found));
+
+                    return range.map(|span| Known {
                         span,
                         constant: None,
                     });
@@ -584,6 +588,28 @@ impl<'g, 'a> Writer<'g, 'a> {
             },
             _ => None,
         }
+    }
+
+    /// Notes the range of `value`, a whole number the function gives back,
+    /// for the range of everything it can give back (`given_back`). One
+    /// kept in a `let` the body changes isn't followed, so its range isn't
+    /// known.
+    pub fn see_given_back(&mut self, value: &Expr) {
+        if !matches!(self.returns, Returns::Value(Type::Int)) {
+            return;
+        }
+
+        let range = match self.result_let.is_some() {
+            true => None,
+            false => self.range_of(value),
+        };
+
+        self.given_back = Some(match self.given_back {
+            None => range,
+            Some(earlier) => earlier.zip(range).map(|(earlier, range)| {
+                Span::new(earlier.low.min(range.low), earlier.high.max(range.high))
+            }),
+        });
     }
 
     /// Records that the C variable or parameter `c` holds a whole number

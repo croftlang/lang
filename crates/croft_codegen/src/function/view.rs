@@ -117,6 +117,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// Works out `value` straight into `target`, as `value_into` does.
     fn value_into_place(&mut self, target: &str, value: &Expr, ty: &Type) -> String {
+        // A block or `match` gives back the values its lines and arms
+        // write in turn.
+        if target == "(*out)" && !matches!(value.kind, ExprKind::Block(_) | ExprKind::Match(..)) {
+            self.see_given_back(value);
+        }
+
         match &value.kind {
             ExprKind::String(_) if is_string(ty) => self.assign(target, value, ty),
             ExprKind::Match(subject, arms) if *ty != Type::Unit => {

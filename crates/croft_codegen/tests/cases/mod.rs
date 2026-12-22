@@ -259,6 +259,10 @@ pub const LET_SIZES: [&str; 5] = [
     "items more",
 ];
 
+/// The cases of the `inferred_results` program, the same as its desktop
+/// test in run.rs runs.
+pub const INFERRED_RESULTS: [&str; 5] = ["5", "12", "14", "15", "101"];
+
 /// The cases of the `result_ranges` program, the same as its desktop test
 /// in run.rs runs.
 pub const RESULT_RANGES: [&str; 9] = [

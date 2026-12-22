@@ -8286,6 +8286,61 @@ fn adapters_call_ports() {
     fs::remove_dir_all(output).ok();
 }
 
+/// The cases of the `inferred_results` program, with what each prints and
+/// how it exits.
+const INFERRED_RESULTS: [(&str, i32, &str); 5] = [
+    ("5", 0, "3 6"),
+    ("12", 0, "9 13"),
+    ("14", 0, "9 15"),
+    ("15", 1, "run: let after must satisfy Range(0, 15)"),
+    ("101", 1, "run: let walked must satisfy Range(0, 100)"),
+];
+
+/// A function whose whole-number result has no `Range` gives back only the
+/// numbers its body can, so a `let` with a `Range` they all fit needs no
+/// check. One worked out from a number of any size is still checked.
+#[test]
+fn knows_the_numbers_a_function_gives_back() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/inferred_results");
+    let checked = generate(&source, "test", "inferred_results");
+    let program = fs::read_to_string(checked.join("program.c")).expect("program.c");
+
+    let run = function_body(&program, "void pictures_run(");
+    assert!(!run.contains("let shown must"), "{run}");
+    assert!(run.contains("let after must"), "{run}");
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(checked).ok();
+        return;
+    }
+
+    let built = compile(&checked, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, code, printed) in INFERRED_RESULTS {
+        let ran = std::process::Command::new(checked.join("program"))
+            .arg(arguments)
+            .output()
+            .expect("it runs");
+
+        let found = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+
+        assert_eq!(ran.status.code(), Some(code), "{arguments}: {found}");
+        assert_eq!(found.trim(), printed, "{arguments}");
+    }
+
+    fs::remove_dir_all(checked).ok();
+}
+
 /// The cases of the `inferred_ranges` program, with what each prints and
 /// how it exits.
 const INFERRED_RANGES: [(&str, i32, &str); 5] = [
