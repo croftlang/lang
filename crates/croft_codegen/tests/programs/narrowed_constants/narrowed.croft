@@ -1,0 +1,54 @@
+// Whole numbers worked out from constants and kept in a byte: a `let`, a
+// field, its starting value, a loop counter and a parameter. Each is cast
+// to the byte's C type, since zsdcc warns of an overflow when a `long`
+// constant such as `(WIDTH - 8)` is put in a narrower type without a cast.
+module narrowed
+
+error WrongAnswer
+
+// The width of a screen, in pixels.
+const WIDTH: Int = 240
+
+// Where a sprite is, a byte each way.
+struct Spot {
+  x: Int & Range(0, 255)
+  y: Int & Range(0, 255) = WIDTH - 16
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+
+  Err(WrongAnswer)
+}
+
+// Three times `x`, which every call gives a constant, so it takes a byte.
+fn tripled(x: Int & Range(0, 255)): Int {
+  x * 3
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  let right = WIDTH - 8
+  let mut x = 0
+
+  loop {
+    x = x + 1
+    if x > right { break }
+  }
+
+  check(x == 233)?
+
+  let spot = Spot { x: WIDTH - 9 }
+  check(spot.x == 231 && spot.y == 224)?
+
+  let mut sum = 0
+
+  loop (let n: Int & Range(WIDTH - 10, WIDTH - 8)) {
+    sum = sum + n
+  }
+
+  check(sum == 693)?
+
+  check(tripled(WIDTH - 8) + tripled(WIDTH + 8 - 16) == 1392)
+}

@@ -8,12 +8,13 @@ use croft_syntax::ast::{Argument, Expr, ExprKind};
 
 use super::block::is_plain_read;
 use super::map::sets_nothing;
-use super::range::Span;
+use super::range::{narrowed, Span};
 use super::{Into, Writer};
 use crate::names::{c_name, c_parameter};
 use crate::program::natives::{NativeCall, NativeParameter};
 use crate::program::proven_ranges::{Knowable, CHECKED, KNOWN, PROVEN};
 use crate::types::bounds::{is_bytes, unbounded};
+use crate::types::width::{ranged_width, width_for, width_holds};
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// A call, giving back its value in `into` when it can be written there.
@@ -198,6 +199,51 @@ impl<'g, 'a> Writer<'g, 'a> {
         })
     }
 
+    /// `passed`, with each constant given to a parameter whose `Range` in
+    /// `provable` fits a narrower C type cast to that type, which the
+    /// function takes the parameter in once every call proves its `Range`
+    /// (see `program/proven_ranges.rs`). Only a constant is cast: the C
+    /// compiler works it out whichever type the parameter ends up in, while
+    /// a cast of anything else costs code when the function keeps taking a
+    /// `croft_int`. zsdcc warns of an overflow at a constant with no cast.
+    pub(super) fn narrowed_constants(
+        &self,
+        mut passed: Vec<String>,
+        provable: &[(usize, Vec<Span>)],
+        arguments: &[Argument],
+        parameters: &[(String, Type)],
+    ) -> Vec<String> {
+        let names: Vec<String> = parameters.iter().map(|(name, _)| name.clone()).collect();
+        let values = self.ordered(arguments, &names);
+
+        for (index, spans) in provable {
+            let low = spans.iter().map(|span| span.low).max();
+            let high = spans.iter().map(|span| span.high).min();
+
+            let (Some(low), Some(high)) = (low, high) else {
+                continue;
+            };
+
+            let width = width_for(low, high);
+            let (fits_low, fits_high) = width_holds(width);
+
+            let constant = (values.get(*index).copied().flatten())
+                .and_then(|value| self.range_of(value))
+                .filter(|known| known.low == known.high)
+                .is_some_and(|known| known.low >= fits_low && known.high <= fits_high);
+
+            if !constant {
+                continue;
+            }
+
+            if let Some(c) = passed.get_mut(*index) {
+                *c = narrowed(c, &ranged_width(width));
+            }
+        }
+
+        passed
+    }
+
     /// For a call to `function` that doesn't prove the `Range`s in
     /// `provable` it could leave out, the marker for those `Range`s' check,
     /// written here so the call can make it itself, and `CHECKED` to name
@@ -274,6 +320,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             found,
         );
         let passed = self.pass_to(arguments, &parameters, found);
+        let passed = self.narrowed_constants(passed, &provable, arguments, &parameters);
         let inside = self.gen.inside_name(found);
 
         // A call that proves every `Range` the function could leave out, or

@@ -103,6 +103,16 @@ impl<'a> Generator<'a> {
         Some(constraint.clone())
     }
 
+    /// The C type narrower than `croft_int` that whole-number field `field`
+    /// of `named` is kept in, such as `croft_u8`, when it's kept in one.
+    pub fn narrow_field_type(&self, named: &Resolved, field: &str) -> Option<String> {
+        self.narrowing_range(named, field)?;
+
+        (self.struct_fields(named).into_iter())
+            .find(|(name, _, _)| name == field)
+            .map(|(_, _, c_type)| c_type)
+    }
+
     /// The lowest and highest values `constraint` allows, when it's a
     /// `Range` with constant ends.
     pub fn range_of_constraint(

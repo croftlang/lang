@@ -3,7 +3,7 @@
 use croft_analysis::Type;
 use croft_syntax::ast::{Expr, ExprKind, LoopCounter};
 
-use super::range::{Span, WHOLE_HIGH};
+use super::range::{narrowed, Span, WHOLE_HIGH};
 use super::{usage, Writer};
 use crate::names::c_local;
 use crate::types::width::width_for;
@@ -48,15 +48,15 @@ impl<'g, 'a> Writer<'g, 'a> {
                     _ => None,
                 };
 
-                let variable = match known {
+                let (variable, c_type) = match known {
                     Some((low, high)) => {
-                        let variable = self
-                            .raw_variable(&base, width_for(low.low, high.high.saturating_add(1)));
+                        let c_type = width_for(low.low, high.high.saturating_add(1));
+                        let variable = self.raw_variable(&base, c_type);
 
                         self.note_range(&variable, Span::new(low.low, high.high));
-                        variable
+                        (variable, c_type)
                     }
-                    None => self.variable(&base, &Type::Int),
+                    None => (self.variable(&base, &Type::Int), "croft_int"),
                 };
 
                 // A native given the counter takes it in a type that holds
@@ -85,8 +85,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                     })
                     .collect();
 
+                // The first value is cast to the counter's type, as a `let`'s is.
+                let first = narrowed(&low, c_type);
+
                 self.open(format!(
-                    "for ({variable} = {low};{condition}; {variable}++)"
+                    "for ({variable} = {first};{condition}; {variable}++)"
                 ));
 
                 if known.is_none_or(|(_, high)| high.high >= WHOLE_HIGH) {

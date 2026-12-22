@@ -20,6 +20,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{whole_binary, whole_unary, Meaning, Type};
 use croft_syntax::ast::{BinaryOp, ConstraintUse, Expr, ExprKind, FunctionDecl, UnaryOp};
 
+use super::block::is_plain_read;
 use super::Writer;
 use crate::types::bounds::is_string;
 use crate::types::constant::evaluate;
@@ -57,6 +58,36 @@ fn as_long(c: &str) -> String {
     } else {
         format!("(croft_int) ({c})")
     }
+}
+
+/// `c` put in `c_type`, a C integer type from `width_for` or `ranged_width`,
+/// cast to it when it's narrower than `croft_int` and `c` is worked out
+/// from other values. zsdcc warns of an overflow when a `long` constant
+/// worked out from others, such as `(WIDTH - 8)`, goes in a narrower type
+/// with no cast, even one it fits. A number or a name alone needs none.
+pub(crate) fn narrowed(c: &str, c_type: &str) -> String {
+    if c_type == "croft_int" || is_number(c) || is_plain_read(c) {
+        return c.to_string();
+    }
+
+    match is_atom(c) {
+        true => format!("({c_type}) {c}"),
+        false => format!("({c_type}) ({c})"),
+    }
+}
+
+/// Whether `c` is a whole number written out, such as `12`, `-5`, `(-5)`
+/// or `40000L`.
+fn is_number(c: &str) -> bool {
+    let inner = match c.strip_prefix('(').and_then(|c| c.strip_suffix(')')) {
+        Some(inner) => inner,
+        None => c,
+    };
+
+    let digits = inner.strip_prefix('-').unwrap_or(inner);
+    let digits = digits.strip_suffix('L').unwrap_or(digits);
+
+    !digits.is_empty() && digits.chars().all(|ch| ch.is_ascii_digit())
 }
 
 /// Whether `c` needs no brackets to be cast whole: a name, a place or one

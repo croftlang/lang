@@ -6,7 +6,7 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind, Statement};
 
-use super::range::Span;
+use super::range::{narrowed, Span};
 use super::{has_contents_constraint, usage, Returns, Writer};
 use crate::names::{c_local, c_name};
 use crate::types::width::{width_for, width_holds};
@@ -176,7 +176,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                             true => c,
                             false => {
                                 let variable = self.raw_variable(&c_local(&name.name), width);
-                                self.line(format!("{variable} = {c};"));
+                                self.line(format!("{variable} = {};", narrowed(&c, width)));
                                 variable
                             }
                         };
@@ -209,7 +209,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                             self.check_let(&name.name);
 
                             let variable = self.raw_variable(&c_local(&name.name), width);
-                            self.line(format!("{variable} = {whole};"));
+                            self.line(format!("{variable} = {};", narrowed(&whole, width)));
                             self.gen.note_number_size(name.span, width);
                             self.bind(&name.name, variable.clone(), ty);
                             self.note_written_range(&variable, declared);

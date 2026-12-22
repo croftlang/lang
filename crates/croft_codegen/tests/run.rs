@@ -7235,6 +7235,33 @@ fn writes_straight_after_a_check() {
     }
 }
 
+/// A whole number worked out from constants and put in a narrower C type
+/// than `croft_int` is cast to that type, in a `let`, a field, a field's
+/// starting value, a loop counter's first value and a call that passes a
+/// parameter's narrow type. zsdcc warns of an overflow at each without
+/// one (`overflow in implicit constant conversion`).
+#[test]
+fn casts_constants_to_the_narrow_types_they_go_in() {
+    run_program("narrowed_constants");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrowed_constants");
+    let output = generate(&source, "test", "narrowed_constants_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    for cast in [
+        "v_right = (croft_u8) (narrowed_WIDTH - 8);",
+        ".x = (croft_u8) (narrowed_WIDTH - 9);",
+        ".y = (croft_u8) (narrowed_WIDTH - 16);",
+        "for (v_n = (croft_u8) (narrowed_WIDTH - 10); ",
+        "narrowed_tripled((croft_ranged_u8) (narrowed_WIDTH - 8), ",
+        "narrowed_tripled((croft_ranged_u8) ((narrowed_WIDTH + 8) - 16), ",
+    ] {
+        assert!(program.contains(cast), "no `{cast}` in:\n{program}");
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// The cases of the `narrow_parameters` program, the same as its z88dk test
 /// runs, with what each prints and how it exits.
 const NARROW_PARAMETERS: [(&str, i32, &str); 12] = [

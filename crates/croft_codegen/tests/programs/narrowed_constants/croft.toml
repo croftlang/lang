@@ -1,0 +1,5 @@
+[package]
+name = "narrowed_constants"
+
+[target.test]
+main = "narrowed.run"
