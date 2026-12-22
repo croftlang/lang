@@ -3,10 +3,15 @@
 use croft_syntax::ast::{ConstraintUse, Expr, ExprKind, Identifier, Statement, TypeExpr};
 
 use super::let_constraints::only_adds_to;
+use super::repeat::{never_ends, statement_span};
 use super::BodyChecker;
 use crate::check::known::Known;
 use crate::facts::Meaning;
 use crate::types::{Resolved, Type};
+
+/// What's said about the first line after a `loop` that never ends.
+const NEVER_REACHED: &str = "this line is never reached, since the `loop` before it never ends: \
+                             give the loop a `break`, or take this line out";
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
     /// A block's type is its last line's, or `Unit` when that line is a step.
@@ -15,9 +20,21 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.nested(|body| {
             let mut result = Type::Unit;
+            let mut after_endless_loop = false;
 
             for (index, statement) in statements.iter().enumerate() {
                 let is_last = index + 1 == statements.len();
+
+                // Only the first line after a `loop` that never ends is
+                // reported, since the rest goes with it.
+                if after_endless_loop {
+                    body.error(NEVER_REACHED, statement_span(statement));
+                    after_endless_loop = false;
+                }
+
+                if let Statement::Expr(value) = statement {
+                    after_endless_loop = !is_last && never_ends(value);
+                }
 
                 result = match statement {
                     Statement::Let {
@@ -195,7 +212,6 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         }
 
         let ty = self.expr(value, if is_last { expected } else { None });
-
         if matches!(ty, Type::Result(..)) && !is_last && !self.is_debug(value) {
             let message = "this `Result` isn't handled: add `?`, or `or` and an error";
             self.error(message, value.span);

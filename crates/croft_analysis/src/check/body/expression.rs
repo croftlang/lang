@@ -131,7 +131,16 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             ExprKind::Native(function, arguments) => {
                 self.native(function, arguments, span, expected)
             }
-            ExprKind::Loop(counter, block) => self.check_loop(counter.as_ref(), block, span),
+            ExprKind::Loop(counter, block) => {
+                self.check_loop(counter.as_ref(), block, span);
+
+                // A `loop` that never ends never gives back a value, so it
+                // can end a body with any result.
+                match super::repeat::never_ends(value) {
+                    true => expected.cloned().unwrap_or(Type::Unit),
+                    false => Type::Unit,
+                }
+            }
             ExprKind::Break => self.check_break(span),
             ExprKind::Spawn(call) => self.check_spawn(call, span),
         }
