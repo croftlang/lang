@@ -1690,7 +1690,7 @@ fn OnGrid(position: Position): Bool {
   position.column < COLUMNS && position.row < ROWS
 }
 
-@export @constraint
+@export, @constraint
 fn Below(value: Int, most: Int): Bool { value < most }
 
 --------------------------------------------------------------------------------
@@ -2267,3 +2267,85 @@ channel orders: Order & Length(0, 8)
 --------------------------------------------------------------------------------
 
 
+
+================================================================================
+Decorators on one line with commas, on several lines, and both
+================================================================================
+
+@export, @io
+fn save() { Unit }
+
+@export
+@io
+fn load() { Unit }
+
+@export, @io
+@task
+fn run() { Unit }
+
+@adapter(console.print), @io
+fn print(text: String) { Unit }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (identifier))))
+  (decorated_declaration
+    (decorator
+      (identifier)
+      (arguments
+        (field_expression
+          (identifier)
+          (field_identifier))))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (block
+        (identifier)))))
+
+================================================================================
+A comma after the last decorator
+:error
+================================================================================
+
+@export, @io,
+fn save() { Unit }
+
+--------------------------------------------------------------------------------

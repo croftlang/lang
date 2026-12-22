@@ -96,15 +96,22 @@ module.exports = grammar({
       $.let_declaration,
     ),
 
-    // A declaration with decorator lines above it. `@export` makes it visible
+    // A declaration with decorator lines above it, several to a line with
+    // commas between them, as in `@export, @io`. `@export` makes it visible
     // outside its module, `@extern` lets C outside the program call a
     // function, `@io` lets a function reach ports and module state,
     // `@port` makes a function with no body a port, `@adapter(snake.tile)`
     // fills one, `@task` lets `spawn` start a function, and `@constraint`
-    // makes a function a constraint, `@constraint fn OnGrid(position:
-    // Position): Bool { ... }`, used in types as `Position & OnGrid`. The
-    // compiler checks the names; any name parses here.
-    decorated_declaration: $ => seq(repeat1(field('decorator', $.decorator)), field('declaration', $._declaration)),
+    // makes a function a constraint, such as `OnGrid(position: Position):
+    // Bool`, used in types as `Position & OnGrid`. The compiler checks the
+    // names; any name parses here. Tree-sitter doesn't see line breaks, so
+    // the compiler also checks that decorators are on their own lines and
+    // that those sharing one have commas.
+    decorated_declaration: $ => seq(
+      field('decorator', $.decorator),
+      repeat(seq(optional(','), field('decorator', $.decorator))),
+      field('declaration', $._declaration),
+    ),
 
     // `@export`, or `@adapter(console.print)` with arguments: names, dotted
     // names and literals.
