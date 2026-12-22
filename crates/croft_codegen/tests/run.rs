@@ -6856,6 +6856,49 @@ fn writes_constants_that_fit_an_int_as_ints() {
     fs::remove_dir_all(output).ok();
 }
 
+/// Whole numbers kept in narrow C types of different signs are multiplied,
+/// divided and taken the remainder of with one side cast to `int`, since
+/// z88dk's zsdcc gets a `signed char` times an `unsigned char` wrong.
+/// Bytes of the same sign are left as they are.
+#[test]
+fn casts_one_side_of_mixed_sign_bytes_to_int() {
+    run_program("mixed_signs");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/mixed_signs");
+    let output = generate(&source, "test", "mixed_signs_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let times = function_body(&program, "void signs_times(");
+    assert!(times.contains("((int) v_step * v_passed)"), "{times}");
+
+    let bounced = function_body(&program, "void signs_bounced(");
+    assert!(bounced.contains("croft_i8 v_step_x;"), "{bounced}");
+    assert!(bounced.contains("((int) v_step_x * v_passed)"), "{bounced}");
+
+    let shared = function_body(&program, "void signs_shared(");
+    assert!(shared.contains("((int) v_number / v_by)"), "{shared}");
+
+    let left_over = function_body(&program, "void signs_left_over(");
+    assert!(left_over.contains("((int) v_number % v_by)"), "{left_over}");
+
+    let flipped = function_body(&program, "void signs_flipped(");
+    assert!(flipped.contains("((int) v_step * -1)"), "{flipped}");
+
+    let moved = function_body(&program, "void signs_moved(");
+    assert!(
+        moved.contains("((int) ((*p_ball).step) * (*p_ball).speed)"),
+        "{moved}"
+    );
+
+    let scaled = function_body(&program, "void signs_scaled(");
+    assert!(scaled.contains("(v_number * v_by)"), "{scaled}");
+
+    let signed_pair = function_body(&program, "void signs_signed_pair(");
+    assert!(signed_pair.contains("(v_step * v_by)"), "{signed_pair}");
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// `clamp` of numbers whose ranges fit a C `int`, with a low that can't be
 /// above its high, is worked out in an `int` with nothing to check, and
 /// `max` of narrow numbers is a narrow `let`. A `clamp` whose low and high

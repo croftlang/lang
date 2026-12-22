@@ -1,6 +1,6 @@
 //! Operators: arithmetic, bits, comparison, `&&`, `||` and equality.
 
-use croft_analysis::Type;
+use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{BinaryOp, Expr, ExprKind};
 
 use super::range::{combine, is_atom, Span, WHOLE_LOW};
@@ -152,7 +152,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
         }
 
-        let (left, right) = (self.widened_operation(op, left, right, left_c), right_c);
+        let widened = self.widened_operation(op, left, right, left_c.clone());
+
+        let (left, right) = match widened == left_c && left_type == Type::Int {
+            true => self.int_operands(op, (left, right), (left_c, right_c)),
+            false => (widened, right_c),
+        };
 
         match op {
             Equal | NotEqual => {
@@ -243,11 +248,15 @@ impl<'g, 'a> Writer<'g, 'a> {
         let (below, above) = match op {
             BinaryOp::Divide if positive => (
                 format!("(-((-{number}) / {magnitude}))"),
-                format!("({number} / {magnitude})"),
+                self.divided(op, (left, right), (&number, &magnitude)),
             ),
             BinaryOp::Divide => (
                 format!("((-{number}) / {magnitude})"),
                 format!("(-({number} / {magnitude}))"),
+            ),
+            _ if positive => (
+                format!("(-((-{number}) % {magnitude}))"),
+                self.divided(op, (left, right), (&number, &magnitude)),
             ),
             _ => (
                 format!("(-((-{number}) % {magnitude}))"),
@@ -264,6 +273,91 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         Some(format!("({number} < 0 ? {below} : {above})"))
+    }
+
+    /// `number / magnitude` or `number % magnitude`, for `signed_division`
+    /// when the divisor is above zero, with one side cast to `int` when
+    /// `int_operands` says so.
+    fn divided(
+        &self,
+        op: BinaryOp,
+        sides: (&Expr, &Expr),
+        (number, magnitude): (&str, &str),
+    ) -> String {
+        let (number, magnitude) = self.int_operands(op, sides, (number.into(), magnitude.into()));
+        let symbol = if op == BinaryOp::Divide { "/" } else { "%" };
+
+        format!("({number} {symbol} {magnitude})")
+    }
+
+    /// `left_c` and `right_c`, the two sides of `*`, `/` or `%` on whole
+    /// numbers worked out in an `int`, with one cast to `int` when both
+    /// may be bytes of different signs. C works out a `signed char` times
+    /// an `unsigned char` in an `int`, but z88dk's zsdcc, which keeps both
+    /// in a byte, gets it wrong: -2 times 2 gives 508. It does the same
+    /// with an `unsigned char` divided by a number below zero written out,
+    /// such as -2, and stops with an internal error on a byte times -1. With
+    /// one side an `int` it works the answer out right. Bytes of the same
+    /// sign, and any side known to be wider, are left as they are.
+    fn int_operands(
+        &self,
+        op: BinaryOp,
+        (left, right): (&Expr, &Expr),
+        (left_c, right_c): (String, String),
+    ) -> (String, String) {
+        if !matches!(
+            op,
+            BinaryOp::Multiply | BinaryOp::Divide | BinaryOp::Remainder
+        ) {
+            return (left_c, right_c);
+        }
+
+        let left_kept = self.number_kept_in(left, &left_c);
+        let right_kept = self.number_kept_in(right, &right_c);
+
+        if !left_kept.differs_from(right_kept) {
+            return (left_c, right_c);
+        }
+
+        // The side that isn't a number written out is the one cast.
+        match left_kept {
+            Kept::BelowZero => (left_c, as_int(&right_c)),
+            _ => (as_int(&left_c), right_c),
+        }
+    }
+
+    /// What kind of C type `c`, the C for the whole number `value`, is
+    /// kept in, as far as `int_operands` cares: a variable the function
+    /// declared or a field by its own C type, a number written out by its
+    /// value, and the answer of an operator always an `int` or wider.
+    fn number_kept_in(&self, value: &Expr, c: &str) -> Kept {
+        if let Some(c_type) = self.c_types.get(c) {
+            return Kept::from_c_type(c_type);
+        }
+
+        if let Some(kept) = Kept::of_written(c) {
+            return kept;
+        }
+
+        match &value.kind {
+            ExprKind::Binary(..) | ExprKind::Unary(..) => return Kept::Wide,
+            ExprKind::Field(inner, field)
+                if self.gen.facts.meaning(value.id) == Some(&Meaning::Property) =>
+            {
+                if let Type::Named(owner) = self.type_of(inner, None) {
+                    return match self.gen.narrow_field_type(&owner, &field.name) {
+                        Some(c_type) => Kept::from_c_type(&c_type),
+                        None => Kept::Wide,
+                    };
+                }
+            }
+            _ => {}
+        }
+
+        match evaluate(self.gen.program, &self.gen.model, &self.context, value) {
+            Some(number) => Kept::from_number(number),
+            None => Kept::Unknown,
+        }
     }
 
     /// `&&` and `||` only work out their right side when it is needed.
@@ -548,6 +642,81 @@ impl<'g, 'a> Writer<'g, 'a> {
             BinaryOp::NotEqual => format!("(!croft_string_equal({left}, {right}))"),
             _ => format!("croft_string_equal({left}, {right})"),
         }
+    }
+}
+
+/// What kind of C type the C for a whole number is kept in, as far as
+/// `*`, `/` and `%` care (see `Writer::int_operands`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    /// An `int` or wider, or a number written out that zsdcc keeps in one.
+    Wide,
+    /// An `unsigned char`, such as `croft_u8`.
+    Unsigned,
+    /// A `signed char`, such as `croft_i8`.
+    Signed,
+    /// A number from -128 to -1 written out, which zsdcc keeps in a
+    /// `signed char`.
+    BelowZero,
+    /// Any of these, as far as codegen knows.
+    Unknown,
+}
+
+impl Kept {
+    /// What a C variable or field of `c_type` is kept in. A
+    /// `croft_ranged_u8` is a byte only where `int` has 16 bits, but
+    /// it's taken as one everywhere, since a cast of an `int` to `int`
+    /// costs nothing.
+    fn from_c_type(c_type: &str) -> Kept {
+        match c_type {
+            "croft_u8" | "croft_ranged_u8" | "croft_bool" | "unsigned char" => Kept::Unsigned,
+            "croft_i8" | "croft_ranged_i8" | "signed char" => Kept::Signed,
+            _ => Kept::Wide,
+        }
+    }
+
+    /// What zsdcc keeps the whole number `number` in when it's written
+    /// out as an `int`.
+    fn from_number(number: i64) -> Kept {
+        match (-128..0).contains(&number) {
+            true => Kept::BelowZero,
+            false => Kept::Wide,
+        }
+    }
+
+    /// What `c` is kept in when it's a whole number written out, such as
+    /// `12`, `-5`, `(-5)` or `40000L`, which is a `long`.
+    fn of_written(c: &str) -> Option<Kept> {
+        let inner = (c.strip_prefix('(').and_then(|c| c.strip_suffix(')'))).unwrap_or(c);
+
+        if let Some(long) = inner.strip_suffix('L') {
+            return long.parse::<i64>().is_ok().then_some(Kept::Wide);
+        }
+
+        inner.parse::<i64>().ok().map(Kept::from_number)
+    }
+
+    /// Whether zsdcc may get `*`, `/` or `%` wrong with one side kept in
+    /// `self` and the other in `other`: both bytes, unless both are known
+    /// to have the same sign.
+    fn differs_from(self, other: Kept) -> bool {
+        if self == Kept::Wide || other == Kept::Wide {
+            return false;
+        }
+
+        !matches!(
+            (self, other),
+            (Kept::Unsigned, Kept::Unsigned) | (Kept::Signed, Kept::Signed)
+        )
+    }
+}
+
+/// `c` cast to `int`, in brackets unless it's a name, a place or already
+/// in brackets, so the cast takes the whole of it.
+fn as_int(c: &str) -> String {
+    match is_atom(c) {
+        true => format!("(int) {c}"),
+        false => format!("(int) ({c})"),
     }
 }
 

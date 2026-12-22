@@ -168,6 +168,10 @@ pub struct Writer<'g, 'a> {
     handed: Vec<(String, String)>,
     /// Temporaries nothing uses any more, by C type, to be handed out again.
     free: Vec<(String, String)>,
+    /// The C type of each variable the function declares, such as
+    /// `croft_i8` for `v_step`, so arithmetic can tell a `signed char`
+    /// from an `unsigned char`.
+    pub(crate) c_types: HashMap<String, String>,
     /// C names holding a whole number whose values are known, such as a
     /// parameter with a `Range` or a `let` of a sum of two of them.
     pub(crate) ranges: HashMap<String, range::Span>,
@@ -296,6 +300,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             changing: Vec::new(),
             handed: Vec::new(),
             free: Vec::new(),
+            c_types: HashMap::new(),
             ranges: HashMap::new(),
             checking_range: None,
             written_ranges: HashMap::new(),

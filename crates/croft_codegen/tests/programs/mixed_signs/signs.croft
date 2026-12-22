@@ -1,0 +1,108 @@
+// Whole numbers kept in narrow C types of different signs, one that can be
+// below zero and one that can't, multiplied, divided and taken the
+// remainder of. C works each out in an `int`, but z88dk's zsdcc gets a
+// `signed char` times an `unsigned char` wrong (-2 times 2 gives 508), so
+// one side is cast to `int` first.
+module signs
+
+error WrongAnswer
+
+struct Ball {
+  step: Int & Range(-2, 2)
+  speed: Int & Range(1, 200)
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+
+  Err(WrongAnswer)
+}
+
+fn times(step: Int & Range(-2, 2), passed: Int & Range(1, 200)): Int {
+  step * passed
+}
+
+fn shared(number: Int & Range(-100, 100), by: Int & Range(1, 200)): Int {
+  number / by
+}
+
+fn left_over(number: Int & Range(-100, 100), by: Int & Range(1, 200)): Int {
+  number % by
+}
+
+fn halved(number: Int & Range(0, 200)): Int {
+  number / -2
+}
+
+fn turned(number: Int & Range(0, 200)): Int {
+  number * -1
+}
+
+fn flipped(step: Int & Range(-2, 2)): Int {
+  step * -1
+}
+
+// Bytes of the same sign are worked out as they are.
+fn scaled(number: Int & Range(0, 200), by: Int & Range(1, 4)): Int {
+  number * by
+}
+
+fn signed_pair(step: Int & Range(-2, 2), by: Int & Range(-3, 3)): Int {
+  step * by
+}
+
+fn moved(ball: Ball): Int {
+  ball.step * ball.speed
+}
+
+// A ball bounced between two walls, as Air's bounce example moves one: its
+// step is kept below zero or above, and how far it goes is the step times
+// the frames that passed.
+fn bounced(): Int {
+  let mut x = 100
+  let mut step_x: Int & Range(-2, 2) = 2
+  let mut bounces = 0
+
+  loop (let passed: Int & Range(1, 4)) {
+    loop (let frame: Int & Range(1, 30)) {
+      x = x + step_x * passed
+
+      if x > 200 {
+        step_x = 0 - step_x
+        bounces = bounces + 1
+      }
+
+      if x < 20 {
+        step_x = 0 - step_x
+        bounces = bounces + 1
+      }
+    }
+  }
+
+  x * 100 + bounces
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  check(times(-2, 2) == -4)?
+  check(times(-1, 200) == -200)?
+  check(times(2, 200) == 400)?
+  check(shared(-100, 3) == -33)?
+  check(shared(99, 200) == 0)?
+  check(shared(100, 7) == 14)?
+  check(left_over(-100, 3) == -1)?
+  check(left_over(99, 200) == 99)?
+  check(left_over(100, 7) == 2)?
+  check(halved(200) == -100)?
+  check(halved(3) == -1)?
+  check(turned(200) == -200)?
+  check(flipped(-2) == 2)?
+  check(flipped(2) == -2)?
+  check(scaled(200, 4) == 800)?
+  check(signed_pair(-2, 3) == -6)?
+  check(signed_pair(-2, -3) == 6)?
+  check(moved(Ball { step: -2, speed: 200 }) == -400)?
+  check(moved(Ball { step: 1, speed: 3 }) == 3)?
+  check(bounced() == 9603)
+}

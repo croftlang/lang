@@ -57,6 +57,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         array: &str,
         bytes: impl FnOnce(&Self) -> i64,
     ) -> bool {
+        if array.is_empty() {
+            self.c_types.insert(name.to_string(), c_type.to_string());
+        }
+
         let function = (self.keeps_static.clone())
             .filter(|_| self.gen.sizes.long_lengths() && bytes(self) > MOST_ON_STACK);
 
