@@ -20,6 +20,7 @@ mod debug;
 mod declarations;
 mod effects;
 mod encoding;
+mod endless_loops;
 mod enum_variant_limits;
 mod error_declarations;
 mod error_fields;

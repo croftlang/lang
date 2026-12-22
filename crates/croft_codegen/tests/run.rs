@@ -2982,8 +2982,9 @@ fn runs_a_loop_for_the_values_its_counter_allows() {
 
 /// A `loop` with no `break` that ends it never finishes, so nothing is
 /// written after it: zsdcc and cc65 warn that such code can't be reached.
-/// A `break` in a loop inside it ends only that inner loop. The program
-/// stops through `exit`.
+/// A `break` in a loop inside it ends only that inner loop, and a function
+/// ending in one gives back a record it never makes. The program stops
+/// through `exit`.
 #[test]
 fn writes_nothing_after_a_loop_that_never_ends() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/endless_loops");

@@ -1,7 +1,7 @@
 //! Loops and `break`, in services and adapters only, and `spawn`, in
 //! services only.
 
-use croft_syntax::ast::{Expr, ExprKind, LoopCounter};
+use croft_syntax::ast::{Expr, ExprKind, LoopCounter, Statement};
 use croft_syntax::Span;
 
 use super::BodyChecker;
@@ -125,5 +125,32 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         self.checker.facts.spawned.insert(operation);
 
         Type::Unit
+    }
+}
+
+/// Whether `value` is a `loop` that never ends: one with no counter and no
+/// `break` of its own, so nothing written after it can run.
+pub(super) fn never_ends(value: &Expr) -> bool {
+    match &value.kind {
+        ExprKind::Loop(None, body) => !breaks_out(body),
+        _ => false,
+    }
+}
+
+/// Whether a `break` in `value`, part of a loop's body, ends that loop: one
+/// that isn't inside a loop or lambda of its own there.
+fn breaks_out(value: &Expr) -> bool {
+    match &value.kind {
+        ExprKind::Break => true,
+        ExprKind::Loop(..) | ExprKind::Lambda(..) => false,
+        _ => value.children().into_iter().any(breaks_out),
+    }
+}
+
+/// Where `statement` starts, for an error about the whole line.
+pub(super) fn statement_span(statement: &Statement) -> Span {
+    match statement {
+        Statement::Let { name, .. } | Statement::Set(name, _) => name.span,
+        Statement::Expr(value) => value.span,
     }
 }

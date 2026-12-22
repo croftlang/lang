@@ -832,6 +832,9 @@ Repeats a block, in any function, pure or `@io`. `loop { ... }` runs until
 `let` does: `loop (let row: Int & Range(0, 23)) { ... }` runs once for each
 value the counter's constraints allow, in order. `Range` includes both ends,
 so that loop runs 24 times. A loop gives back `Unit`, and `?` inside it leaves the whole function.
+A `loop` with no counter and no `break` of its own never ends, so a line
+after it is an error, and it can end a body with any result. A `break` in a
+loop or lambda inside it ends only that one.
 
 ### Break
 Ends the loop it is in. Written alone on its line, usually inside a guard.

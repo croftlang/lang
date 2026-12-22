@@ -2,6 +2,10 @@
 // program stops through `exit` instead.
 import { exit, print } from std.console
 
+struct Count {
+  value: Int
+}
+
 // Prints 1 and 2, then hands over to `tick`, which never gives back.
 fn main() {
   let mut count = 0
@@ -10,7 +14,7 @@ fn main() {
     count = count + 1
 
     if count == 3 {
-      tick(count)
+      print("{tick(count).value}")
     }
 
     print("{count}")
@@ -19,9 +23,9 @@ fn main() {
 
 // Prints `start`, then counts up in steps of up to 4 and stops the program
 // past 12. The inner loop's `break` ends only the inner loop, so the outer
-// one never ends.
+// one never ends, so it can give back a `Count` it never makes.
 @io
-fn tick(start: Int) {
+fn tick(start: Int): Count {
   let mut count = start
   print("{count}")
 
