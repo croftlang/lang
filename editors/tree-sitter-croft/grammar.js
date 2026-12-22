@@ -39,7 +39,7 @@ const PREC = {
 // crates/croft_syntax/src/keyword.rs. A field name after `.` or in a struct can
 // be any of these: `rule.match`, `Shape { struct: 3 }`.
 const KEYWORDS = [
-  'module', 'import', 'struct', 'enum', 'error', 'const', 'constraint',
+  'module', 'import', 'struct', 'enum', 'error', 'const',
   'invariant', 'fn', 'signature', 'let', 'mut', 'loop', 'break', 'spawn', 'if', 'match', 'native', 'or',
   'true', 'false',
 ];
@@ -90,7 +90,6 @@ module.exports = grammar({
       $.enum_declaration,
       $.error_declaration,
       $.const_declaration,
-      $.constraint_declaration,
       $.function_declaration,
       $.signature_declaration,
       $.channel_declaration,
@@ -101,8 +100,10 @@ module.exports = grammar({
     // outside its module, `@extern` lets C outside the program call a
     // function, `@io` lets a function reach ports and module state,
     // `@port` makes a function with no body a port, `@adapter(snake.tile)`
-    // fills one, and `@task` lets `spawn` start a function. The compiler
-    // checks the names; any name parses here.
+    // fills one, `@task` lets `spawn` start a function, and `@constraint`
+    // makes a function a constraint, `@constraint fn OnGrid(position:
+    // Position): Bool { ... }`, used in types as `Position & OnGrid`. The
+    // compiler checks the names; any name parses here.
     decorated_declaration: $ => seq(repeat1(field('decorator', $.decorator)), field('declaration', $._declaration)),
 
     // `@export`, or `@adapter(console.print)` with arguments: names, dotted
@@ -229,14 +230,6 @@ module.exports = grammar({
     // next constraint, so the error ends there. It also ends before any
     // operator that binds more loosely than `&`.
     constraint_error: $ => prec.left(PREC.bit_and, seq('or', field('error', $._expression))),
-
-    // `constraint OnGrid(position: Position) { position.column < COLUMNS }`
-    constraint_declaration: $ => seq(
-      'constraint',
-      field('name', $.identifier),
-      field('parameters', $.parameters),
-      field('body', $.block),
-    ),
 
     // Functions and module state.
 

@@ -1680,16 +1680,18 @@ fn read(): String & Length(0, 80)
             (integer)))))))
 
 ================================================================================
-A named constraint's body is in braces
+A constraint is a function with `@constraint` above it
 ================================================================================
 
 module snake
 
-constraint OnGrid(position: Position) {
+@constraint
+fn OnGrid(position: Position): Bool {
   position.column < COLUMNS && position.row < ROWS
 }
 
-constraint Below(value: Int, most: Int) { value < most }
+@export @constraint
+fn Below(value: Int, most: Int): Bool { value < most }
 
 --------------------------------------------------------------------------------
 
@@ -1697,40 +1699,111 @@ constraint Below(value: Int, most: Int) { value < most }
   (module_header
     (path
       (identifier)))
-  (constraint_declaration
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (block
+        (binary_expression
+          (binary_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (identifier))
+          (binary_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (identifier))))))
+  (decorated_declaration
+    (decorator
+      (identifier))
+    (decorator
+      (identifier))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier)))
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (type
+        (type_identifier))
+      (block
+        (binary_expression
+          (identifier)
+          (identifier))))))
+
+================================================================================
+A constraint function is called like any other, and `constraint` is a name
+================================================================================
+
+fn passed(score: Int & AtLeast(10), constraint: Int): Bool {
+  let rule = Rule { constraint: constraint }
+  AtLeast(score, 10) && !AtMost(value: score, high: rule.constraint)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
     (identifier)
     (parameters
       (parameter
         (identifier)
         (type
-          (type_identifier))))
-    (block
-      (binary_expression
-        (binary_expression
-          (field_expression
-            (identifier)
-            (field_identifier))
-          (identifier))
-        (binary_expression
-          (field_expression
-            (identifier)
-            (field_identifier))
-          (identifier)))))
-  (constraint_declaration
-    (identifier)
-    (parameters
-      (parameter
-        (identifier)
-        (type
-          (type_identifier)))
+          (type_identifier))
+        (constraints
+          (constraint_use
+            (path
+              (identifier))
+            (arguments
+              (integer)))))
       (parameter
         (identifier)
         (type
           (type_identifier))))
+    (type
+      (type_identifier))
     (block
-      (binary_expression
+      (let_statement
         (identifier)
-        (identifier)))))
+        (record_expression
+          (identifier)
+          (field_values
+            (field_value
+              (field_identifier)
+              (identifier)))))
+      (binary_expression
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (integer)))
+        (unary_expression
+          (call_expression
+            (identifier)
+            (arguments
+              (named_argument
+                (identifier)
+                (identifier))
+              (named_argument
+                (identifier)
+                (field_expression
+                  (identifier)
+                  (field_identifier))))))))))
 
 ================================================================================
 An error has fields, or none
@@ -2192,3 +2265,5 @@ module mixer
 channel orders: Order & Length(0, 8)
 
 --------------------------------------------------------------------------------
+
+

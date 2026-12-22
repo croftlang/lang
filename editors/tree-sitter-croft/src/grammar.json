@@ -137,10 +137,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "constraint_declaration"
-        },
-        {
-          "type": "SYMBOL",
           "name": "function_declaration"
         },
         {
@@ -985,39 +981,6 @@
           }
         ]
       }
-    },
-    "constraint_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "constraint"
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "SYMBOL",
-            "name": "identifier"
-          }
-        },
-        {
-          "type": "FIELD",
-          "name": "parameters",
-          "content": {
-            "type": "SYMBOL",
-            "name": "parameters"
-          }
-        },
-        {
-          "type": "FIELD",
-          "name": "body",
-          "content": {
-            "type": "SYMBOL",
-            "name": "block"
-          }
-        }
-      ]
     },
     "function_declaration": {
       "type": "PREC_RIGHT",
@@ -2603,15 +2566,6 @@
                   "type": "ALIAS",
                   "content": {
                     "type": "STRING",
-                    "value": "constraint"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
                     "value": "invariant"
                   },
                   "named": true,
@@ -3068,15 +3022,6 @@
                   "content": {
                     "type": "STRING",
                     "value": "const"
-                  },
-                  "named": true,
-                  "value": "field_identifier"
-                },
-                {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "STRING",
-                    "value": "constraint"
                   },
                   "named": true,
                   "value": "field_identifier"
@@ -3760,15 +3705,6 @@
                 "content": {
                   "type": "STRING",
                   "value": "const"
-                },
-                "named": true,
-                "value": "field_identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "constraint"
                 },
                 "named": true,
                 "value": "field_identifier"

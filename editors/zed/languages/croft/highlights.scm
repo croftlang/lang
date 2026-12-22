@@ -31,7 +31,6 @@
 ; Declarations
 
 (function_declaration name: (identifier) @function)
-(constraint_declaration name: (identifier) @function)
 (const_declaration name: (identifier) @constant)
 (enum_variant name: (identifier) @constructor)
 (enum_spread type: (path (identifier) @type .))
@@ -81,7 +80,6 @@
   "enum"
   "error"
   "const"
-  "constraint"
   "invariant"
   "fn"
   "signature"

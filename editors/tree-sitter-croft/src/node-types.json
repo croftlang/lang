@@ -918,42 +918,6 @@
     }
   },
   {
-    "type": "constraint_declaration",
-    "named": true,
-    "fields": {
-      "body": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "block",
-            "named": true
-          }
-        ]
-      },
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      },
-      "parameters": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "parameters",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
     "type": "constraint_error",
     "named": true,
     "fields": {
@@ -1234,10 +1198,6 @@
           },
           {
             "type": "const_declaration",
-            "named": true
-          },
-          {
-            "type": "constraint_declaration",
             "named": true
           },
           {
@@ -3738,10 +3698,6 @@
           "named": true
         },
         {
-          "type": "constraint_declaration",
-          "named": true
-        },
-        {
           "type": "decorated_declaration",
           "named": true
         },
@@ -4398,10 +4354,6 @@
   },
   {
     "type": "const",
-    "named": false
-  },
-  {
-    "type": "constraint",
     "named": false
   },
   {

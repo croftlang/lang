@@ -113,7 +113,7 @@
           }
         },
         {
-          "match": "\\b(constraint|fn)\\s+([A-Za-z_]\\w*)",
+          "match": "\\b(fn)\\s+([A-Za-z_]\\w*)",
           "captures": {
             "1": { "name": "storage.type.croft" },
             "2": { "name": "entity.name.function.croft" }
@@ -197,7 +197,7 @@
       "patterns": [
         {
           "name": "storage.type.croft",
-          "match": "\\b(struct|enum|error|const|constraint|invariant|fn)\\b"
+          "match": "\\b(struct|enum|error|const|invariant|fn)\\b"
         },
         { "name": "keyword.control.import.croft", "match": "\\bimport\\b" },
         { "name": "keyword.control.croft", "match": "\\b(if|match|loop|break|spawn|or)\\b" },
@@ -207,7 +207,7 @@
       ]
     },
     "calls": {
-      "comment": "A lowercase name before `(` is a function call. PascalCase calls (constraints, variants) stay types.",
+      "comment": "A lowercase name before `(` is a function call. PascalCase calls (constraint functions, variants) stay types.",
       "match": "\\b([a-z_]\\w*)(?=\\s*\\()",
       "captures": { "1": { "name": "entity.name.function.croft" } }
     },
