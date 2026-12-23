@@ -429,3 +429,32 @@ fn reports_an_adapter_table() {
         ]
     );
 }
+
+/// An `[adapter.<module>]` table that holds only machines' tables gets
+/// the error for each machine alone, since there's no C of its own to put
+/// in a decorator.
+#[test]
+fn reports_an_adapter_table_of_machines_only() {
+    let plain = DESKTOP.replace(
+        ", native: [\"../../platform/rendering/desktop_croft.c\", \"../../platform/rendering/desktop.c\"], libraries: [\"sdl3\"]",
+        "",
+    );
+
+    let toml = "[package]\nname = \"sam\"\n\n[adapter.desktop_screen.mac]\nnative = [\"src/platform/mac.c\"]\n\n\
+                [target.desktop]\nmain = \"engine.main\"\n\n[target.desktop.adapters]\nengine.screen_clear = \"desktop_screen.clear\"\n";
+
+    let errors = check_at(
+        None,
+        &[
+            ("src/engine/engine.croft", ENGINE),
+            ("src/engine/rendering/desktop.croft", &plain),
+        ],
+        toml,
+    )
+    .errors();
+
+    assert_eq!(
+        errors,
+        ["croft.toml doesn't take `[adapter.desktop_screen.mac]` any more: C for one machine goes on an adapter of its own, such as one in a module `desktop_screen_mac` that names `native: [\"../../platform/mac.c\"]`, and the adapters table of the machine's target takes that adapter."]
+    );
+}

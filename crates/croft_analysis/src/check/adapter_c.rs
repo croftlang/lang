@@ -284,11 +284,17 @@ impl<'a> Checker<'a> {
 
         let decorator = decorator_line(&port, &c_files(&table.native), &libraries);
 
+        // A table of machines' tables alone has no C of its own to show in
+        // a decorator, so only each machine's error is reported.
+        let own_c = !table.native.is_empty() || !table.libraries.is_empty();
+
         let message = format!(
             "croft.toml doesn't take `[adapter.{module}]` any more: an adapter names its own C, as in `{decorator}`{place}, since a path is read from the folder of the adapter's file. A target builds that C when it takes the adapter, and Croft copies every `.h` beside it."
         );
 
-        self.error(message, table.name.span);
+        if own_c || table.machines.is_empty() {
+            self.error(message, table.name.span);
+        }
 
         for machine in &table.machines {
             let files = c_files(&machine.native);
