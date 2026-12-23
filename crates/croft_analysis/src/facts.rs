@@ -95,8 +95,9 @@ pub struct Facts {
     /// Each assignment to a module's `let mut`, by the id of the value
     /// assigned, with the `let mut` it changes.
     pub module_sets: HashMap<ExprId, Resolved>,
-    /// For each target, the port each adapter in its listed modules fills,
-    /// with that adapter: the first one, when a port has more.
+    /// For each target, each port it fills, with the adapter that fills it:
+    /// the one its adapters table names, or the standard adapter for its
+    /// machine.
     pub bindings: HashMap<String, Vec<(crate::types::Resolved, crate::types::Resolved)>>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.

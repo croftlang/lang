@@ -40,6 +40,7 @@ dependencies = [
  "croft_syntax",
  "serde",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]

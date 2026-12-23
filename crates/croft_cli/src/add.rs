@@ -2,18 +2,19 @@
 //! project's `[dependencies]`, at the newest version its repository tags,
 //! fetches it and locks it. Then it says whether the package carries native
 //! C, since pure Croft can only reach the world through ports the program
-//! binds, while native C can do anything.
+//! fills, while native C can do anything, and gives the lines of an adapters
+//! table that take its adapters.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::{is_fetchable_address, Manifest};
+use croft_analysis::manifest::{is_fetchable_address, written_line, Manifest};
 use croft_analysis::MANIFEST_FILE;
 use croft_syntax::SourceId;
 use toml_edit::{DocumentMut, InlineTable, Item, Table};
 
 use crate::fetch::newest_version;
-use crate::project::{Package, Project};
+use crate::project::{Package, Project, SourceFile};
 
 /// Adds the package at the address in `arguments` to the project at the
 /// path after it, or the current folder.
@@ -64,7 +65,7 @@ pub fn add(arguments: &[String]) -> Result<(), String> {
 
     println!("Added {name} {version} from {address}");
 
-    for line in what_they_run(&name, &project.packages) {
+    for line in what_they_run(&name, &project.packages, &project.files) {
         println!("{line}");
     }
 
@@ -135,8 +136,9 @@ fn shift_tables_after(table: &mut Table, after: usize) {
 }
 
 /// Says whether the package `name`, or any package it uses, carries
-/// native C, which adapters it's for and which C libraries they link.
-fn what_they_run(name: &str, packages: &[Package]) -> Vec<String> {
+/// native C, which modules of adapters it's for and which C libraries they
+/// link, with the lines of a target's adapters table that take them.
+fn what_they_run(name: &str, packages: &[Package], files: &[SourceFile]) -> Vec<String> {
     let mut waiting = vec![name.to_string()];
     let mut reached: Vec<&Package> = Vec::new();
 
@@ -158,10 +160,22 @@ fn what_they_run(name: &str, packages: &[Package]) -> Vec<String> {
     let lines: Vec<String> = (reached.iter())
         .filter_map(|package| native_c(package).map(|adapters| (package, adapters)))
         .map(|(package, adapters)| {
-            format!(
-                "{} has native C for these adapters: {adapters}. Native C can do anything the program can, so read it before you bind one.",
+            let mut said = format!(
+                "{} has native C for these modules of adapters: {adapters}. Native C can do anything the program can, so read it before a target takes an adapter from one.",
                 package.name
-            )
+            );
+
+            let lines = table_lines(package, files);
+
+            if !lines.is_empty() {
+                said.push_str(" A target takes them with lines such as these under `[target.<name>.adapters]`:");
+
+                for line in lines {
+                    said.push_str(&format!("\n  {line}"));
+                }
+            }
+
+            said
         })
         .collect();
 
@@ -209,6 +223,60 @@ fn native_c(package: &Package) -> Option<String> {
     (!adapters.is_empty()).then(|| adapters.join("; "))
 }
 
+/// The lines of an adapters table that fill ports with the adapters of
+/// `package`'s modules that carry native C, each named in full as the
+/// program names them, in the order they're written.
+fn table_lines(package: &Package, files: &[SourceFile]) -> Vec<String> {
+    let native: Vec<&str> = (package.adapters.iter())
+        .map(|adapter| adapter.name.name.as_str())
+        .collect();
+
+    let prefix = &package.prefix;
+
+    // A name inside the package has the package's name in front for the
+    // program, unless it's standard or already has it.
+    let in_full = |name: &str| {
+        let has_prefix = name == prefix || name.starts_with(&format!("{prefix}."));
+
+        match name.starts_with("std.") || has_prefix {
+            true => name.to_string(),
+            false => format!("{prefix}.{name}"),
+        }
+    };
+
+    let mut lines = Vec::new();
+    let own = files
+        .iter()
+        .filter(|file| file.package.as_ref() == Some(prefix));
+
+    for file in own {
+        let Ok(parsed) = croft_syntax::parse(&file.text, SourceId(0)) else {
+            continue;
+        };
+
+        for context in &parsed.contexts {
+            if !native.contains(&context.name.name.as_str()) {
+                continue;
+            }
+
+            for item in &context.items {
+                let croft_syntax::ast::ContextItem::Function(function) = item else {
+                    continue;
+                };
+
+                let Some(port) = function.adapted_port() else {
+                    continue;
+                };
+
+                let adapter = format!("{}.{}", context.name.name, function.name.name);
+                lines.push(written_line(&in_full(&port.text()), &in_full(&adapter)));
+            }
+        }
+    }
+
+    lines
+}
+
 /// Writes `text` to the file at `path`.
 fn write(path: &Path, text: &str) -> Result<(), String> {
     fs::write(path, text).map_err(|error| format!("can't write `{}`: {error}", path.display()))
@@ -218,6 +286,51 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A package's module of adapters with native C is taken with lines
+    /// naming its adapters and their ports as the program names them.
+    #[test]
+    fn gives_the_table_lines_for_a_packages_native_adapters() {
+        let table =
+            "[package]\nname = \"freight\"\n\n[adapter.native_display]\nnative = [\"board.c\"]\n";
+        let manifest = Manifest::parse(table, SourceId(0)).unwrap();
+
+        let package = Package {
+            name: "freight".to_string(),
+            folder: PathBuf::from("freight"),
+            prefix: "freight".to_string(),
+            adapters: manifest.adapters,
+            uses: Vec::new(),
+        };
+
+        let file = |text: &str, package: Option<&str>| SourceFile {
+            path: PathBuf::from("file.croft"),
+            text: text.to_string(),
+            package: package.map(str::to_string),
+            uses_packages: Vec::new(),
+        };
+
+        let files = [
+            file(
+                "module native_display\n\n@adapter(dispatch.bay)\nfn bay(): Int { native board_bay() }\n\n\
+                 @adapter(std.console.print)\nfn show(text: String) { native board_show(text) }\n",
+                Some("freight"),
+            ),
+            file(
+                "module plain_display\n\n@adapter(dispatch.bay)\nfn bay(): Int { 1 }\n",
+                Some("freight"),
+            ),
+            file("module native_display\n", None),
+        ];
+
+        assert_eq!(
+            table_lines(&package, &files),
+            [
+                "freight.dispatch.bay = \"freight.native_display.bay\"",
+                "std.console.print = \"freight.native_display.show\"",
+            ]
+        );
+    }
 
     #[test]
     fn adds_a_package_keeping_the_rest_as_written() {

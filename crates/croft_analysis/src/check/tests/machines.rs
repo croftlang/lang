@@ -34,10 +34,11 @@ libraries = [\"SDL2\"]
 ";
 
 /// A croft.toml with `TABLES` and one target, `zx`, with `machine` as
-/// given (a whole line, or empty for none), listing the adapter module `bound`.
+/// given (a whole line, or empty for none), filling `dispatch.show` from
+/// the module of adapters `bound`.
 fn manifest(machine: &str, bound: &str) -> String {
     format!(
-        "[package]\nname = \"dispatch\"\n\n{TABLES}\n[target.zx]\nmain = \"dispatch.run\"\n{machine}\nadapters = [\"{bound}\"]\n"
+        "[package]\nname = \"dispatch\"\n\n{TABLES}\n[target.zx]\nmain = \"dispatch.run\"\n{machine}\n\n[target.zx.adapters]\ndispatch.show = \"{bound}.show\"\n"
     )
 }
 
@@ -162,7 +163,7 @@ fn reports_a_target_without_a_machine() {
 
     assert_eq!(
         errors(&toml),
-        ["17: `native_display` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`"]
+        ["19: `native_display` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`"]
     );
 }
 
@@ -173,7 +174,7 @@ fn reports_a_machine_the_adapter_has_no_c_for() {
 
     assert_eq!(
         errors(&toml),
-        ["17: `native_display` has C for the machines `desktop` and `spectrum`, but target `zx` is for the machine `c64`: set its `machine` to one of those, or list another module of adapters"]
+        ["19: `native_display` has C for the machines `desktop` and `spectrum`, but target `zx` is for the machine `c64`: set its `machine` to one of those, or fill its ports from another module"]
     );
 }
 
@@ -213,7 +214,7 @@ fn main() { go() }
 ";
 
     let check = |machine: &str| {
-        let toml = format!("[package]\nname = \"shipping\"\n\n[target.zx]\n{machine}\nadapters = [\"freight.native_display\"]\n");
+        let toml = format!("[package]\nname = \"shipping\"\n\n[target.zx]\n{machine}\n\n[target.zx.adapters]\nfreight.dispatch.show = \"freight.native_display.show\"\n");
 
         let mut manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
         manifest.package_adapters = vec![PackageAdapters {

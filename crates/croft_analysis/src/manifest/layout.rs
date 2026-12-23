@@ -140,6 +140,26 @@ pub fn builds_for_host(cc: Option<&str>) -> bool {
         && target_flag(&words[at + 1..]).is_none()
 }
 
+/// Whether the compiler a target's `cc` names builds programs for WASI,
+/// WebAssembly with the system interface: the compiler is asked for a
+/// `wasm32-wasi` machine, or its name or path says so, as wasi-sdk's
+/// `/opt/wasi-sdk/bin/clang` and `wasm32-wasi-clang` do.
+pub fn builds_for_wasi(cc: Option<&str>) -> bool {
+    let Some(cc) = cc else {
+        return false;
+    };
+
+    let words: Vec<&str> = cc.split_whitespace().collect();
+
+    let Some(at) = compiler_word(&words) else {
+        return false;
+    };
+
+    let triple = target_flag(&words[at + 1..]).unwrap_or(words[at]);
+
+    triple.contains("wasi") || words[at].contains("wasi")
+}
+
 /// Where the compiler is among the words of `cc`: the first word, after any
 /// `NAME=value` settings and tools that run the compiler (`env`, `ccache`).
 /// A container (`docker run ... zcc`) runs the first compiler Croft knows.

@@ -1,5 +1,5 @@
-//! The adapters this target uses: each `@adapter` function in the modules
-//! it lists, written as a C function the port function's calls go to.
+//! The adapters this target uses: each `@adapter` function that fills one
+//! of its ports, written as a C function the port function's calls go to.
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;

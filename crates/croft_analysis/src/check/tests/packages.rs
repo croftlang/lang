@@ -116,15 +116,15 @@ fn a_module_cant_take_a_package_name_or_std() {
     }
 }
 
-/// A package's module of adapters that croft.toml lists brings its module
-/// in, though nothing imports from it.
+/// A package's module of adapters that a target's adapters table names
+/// brings its module in, though nothing imports from it.
 #[test]
 fn reads_the_context_of_an_adapter_croft_toml_binds() {
     let clock = "module clocks\n\n@export\n@port\nfn now(): Int\n\nmodule fixed_clock\n\n@adapter(clocks.now)\nfn now(): Int { 42 }\n";
     let till = "module till\n\n@export\n@io\nfn now(): Int { money.clocks.now() }\n\n\
                 module shop\nimport { now } from till\n@io\nfn main(): Unit {\nlet now = now()\n}\n";
     let toml =
-        "[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"money.fixed_clock\"]\n";
+        "[package]\nname = \"shop\"\n\n[target.desktop.adapters]\nmoney.clocks.now = \"money.fixed_clock.now\"\n";
 
     let manifest = Manifest::parse(toml, SourceId(9)).unwrap();
     let mut files = super::parse_modules(till, 10);
@@ -239,8 +239,8 @@ fn database(native: &str) -> String {
 }
 
 /// A program calling `version` from the package's `database`, with its own
-/// adapter calling the native function `native`, listing the module of
-/// adapters `bound`.
+/// adapter calling the native function `native`, filling the port from the
+/// module of adapters `bound`.
 fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<String>> {
     let till = format!(
         "module till\n\n@export\n@io\nfn version(): Int {{ money.database.version() }}\n\n\
@@ -248,7 +248,7 @@ fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<Strin
          module fixed\n\n@adapter(money.database.version)\nfn version(): Int {{ native {native}() }}\n"
     );
     let toml =
-        format!("[package]\nname = \"shop\"\n\n[target.desktop]\nadapters = [\"{bound}\"]\n");
+        format!("[package]\nname = \"shop\"\n\n[target.desktop.adapters]\nmoney.database.version = \"{bound}.version\"\n");
 
     let manifest = Manifest::parse(&toml, SourceId(9)).unwrap();
     let mut files = super::parse_modules(&till, 10);
@@ -262,9 +262,9 @@ fn checked_with_database(native: &str, bound: &str) -> Result<Program, Vec<Strin
         .map_err(|errors| errors.into_iter().map(|error| error.message).collect())
 }
 
-/// A package's module of adapters is listed with the package in front.
+/// A package's module of adapters is named with the package in front.
 #[test]
-fn lists_a_module_of_adapters_with_its_package_in_front() {
+fn names_a_module_of_adapters_with_its_package_in_front() {
     let program = checked_with_database("own_version", "money.libpq_database");
 
     assert!(program.is_ok(), "{program:?}");

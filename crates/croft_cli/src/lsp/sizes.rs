@@ -105,7 +105,10 @@ type Settings = (
 /// The settings of `target` that can change a value's size.
 fn settings_of(target: &TargetConfig) -> Settings {
     let adapters = (target.adapters.iter())
-        .map(|module| (module.name.clone(), String::new()))
+        .map(|line| (line.port.name.clone(), line.adapter.name.clone()))
+        .chain((target.adapter_list.iter()).flat_map(|list| {
+            (list.modules.iter()).map(|module| (module.name.clone(), String::new()))
+        }))
         .collect();
 
     (

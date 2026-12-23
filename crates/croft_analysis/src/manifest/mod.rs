@@ -5,7 +5,7 @@
 mod layout;
 mod raw;
 
-pub use layout::{builds_for_host, compiler_layout, Layout, LayoutSource};
+pub use layout::{builds_for_host, builds_for_wasi, compiler_layout, Layout, LayoutSource};
 pub use raw::{is_fetchable_address, is_version};
 
 use croft_syntax::ast::{Identifier, Path};
@@ -232,9 +232,13 @@ pub struct TargetConfig {
     pub include_folders: Vec<Identifier>,
     /// Folders the linker looks in for the libraries themselves.
     pub library_folders: Vec<Identifier>,
-    /// The modules whose `@adapter` functions fill the program's ports on
-    /// this target: `adapters = ["platform", "std.stdio_files"]`.
-    pub adapters: Vec<Identifier>,
+    /// The lines of `[target.<name>.adapters]`, each naming the adapter
+    /// that fills a port on this target, in the order they're written:
+    /// `engine.screen_setup = "engine.desktop_screen_setup"`.
+    pub adapters: Vec<AdapterLine>,
+    /// The modules of the old `adapters = [...]` list, which `croft check`
+    /// reports with the table to write instead.
+    pub adapter_list: Option<AdapterList>,
     /// The machine the target builds for, such as `spectrum`, from
     /// `machine`. An adapter with C for several machines gives the target
     /// the C for this one.
@@ -290,6 +294,74 @@ pub struct TargetConfig {
     /// The exported constants the target gives values of its own, from
     /// `[target.<name>.constants]`, in the order they're written.
     pub constants: Vec<ConstantSetting>,
+}
+
+/// One line of a target's `[target.<name>.adapters]` table, such as
+/// `engine.screen_setup = "engine.desktop_screen_setup"`: a port and the
+/// adapter function that fills it on that target, both named in full. The
+/// port's last part may hold one `*`, as in `engine."screen_*"`, and then
+/// the adapter's last part holds one too, standing for the same text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterLine {
+    /// The port, or ports, with every part of the key joined by `.`:
+    /// `engine.screen_setup`, or `engine.screen_*`. Its span is the key's.
+    pub port: Identifier,
+    /// The adapter function, `engine.desktop_screen_setup`. Its span is
+    /// the value's.
+    pub adapter: Identifier,
+}
+
+impl AdapterLine {
+    /// The port's module and name, split at the last `.`: `std.files` and
+    /// `read` for `std.files.read`.
+    pub fn port_parts(&self) -> (&str, &str) {
+        last_part(&self.port.name)
+    }
+
+    /// The adapter's module and name, split at the last `.`.
+    pub fn adapter_parts(&self) -> (&str, &str) {
+        last_part(&self.adapter.name)
+    }
+
+    /// Whether the line names its ports with a `*`.
+    pub fn is_wildcard(&self) -> bool {
+        self.port.name.contains('*')
+    }
+
+    /// The line as croft.toml writes it, quoting the port's last part when
+    /// it holds a `*`: `engine."screen_*" = "engine.desktop_screen_*"`.
+    pub fn written(&self) -> String {
+        written_line(&self.port.name, &self.adapter.name)
+    }
+}
+
+/// A line of an adapters table as croft.toml writes it, for messages: the
+/// port's last part is quoted when it holds a `*`.
+pub fn written_line(port: &str, adapter: &str) -> String {
+    let (module, name) = last_part(port);
+
+    let key = match name.contains('*') {
+        true => format!("{module}.\"{name}\""),
+        false => port.to_string(),
+    };
+
+    format!("{key} = \"{adapter}\"")
+}
+
+/// `name` split at its last `.`: the module, then the last part. A name
+/// with no `.` is all last part.
+pub fn last_part(name: &str) -> (&str, &str) {
+    name.rsplit_once('.').unwrap_or(("", name))
+}
+
+/// The old `adapters = [...]` list of a target: the modules it named, and
+/// where the key is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterList {
+    /// Each module, as written, with the span of the list.
+    pub modules: Vec<Identifier>,
+    /// Where `adapters` is written.
+    pub key: Span,
 }
 
 /// One line of a target's `[target.<name>.constants]` table, such as
@@ -416,6 +488,7 @@ impl Manifest {
                 include_folders: Vec::new(),
                 library_folders: Vec::new(),
                 adapters: Vec::new(),
+                adapter_list: None,
                 machine: None,
                 debug: true,
                 error_short_codes: false,
@@ -455,6 +528,35 @@ impl TargetConfig {
     /// or `DEFAULT_STACK` when it has none.
     pub fn stack_limit(&self) -> u32 {
         self.stack.unwrap_or(DEFAULT_STACK)
+    }
+
+    /// The kind of machine the target builds for, which picks the standard
+    /// adapters that fill standard ports by default: the host when its `cc`
+    /// builds for this machine or it has none, WASI when `cc` builds for
+    /// it, and otherwise another machine.
+    pub fn standard_machine(&self) -> croft_std::Machine {
+        let cc = self.cc.as_deref();
+
+        if builds_for_wasi(cc) {
+            return croft_std::Machine::Wasi;
+        }
+
+        match builds_for_host(cc) {
+            true => croft_std::Machine::Host,
+            false => croft_std::Machine::Other,
+        }
+    }
+
+    /// The modules the target's adapters table and old `adapters` list
+    /// name, of ports and of adapters, which the program needs loaded.
+    pub fn named_modules(&self) -> Vec<String> {
+        let lines = (self.adapters.iter())
+            .flat_map(|line| [line.port_parts().0, line.adapter_parts().0].map(str::to_string));
+        let listed = (self.adapter_list.iter())
+            .flat_map(|list| &list.modules)
+            .map(|module| module.name.clone());
+
+        lines.chain(listed).collect()
     }
 
     /// Whether the C keeps every length in 32 bits on this target, because

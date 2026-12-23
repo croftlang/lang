@@ -12,10 +12,10 @@ use serde::{Deserialize, Deserializer};
 use toml::Spanned;
 
 use super::{
-    compiler_layout, package_prefix, span_at, AdapterFiles, ConstantSetting, Dependency, Layout,
-    LayoutSource, MachineFiles, Manifest, Optimise, PackageSource, Processes, ServerSettings,
-    SettingValue, TargetConfig, DEFAULT_SERVER_SETTINGS, DEFAULT_TASKS, GENERATED_FILES,
-    LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
+    compiler_layout, package_prefix, span_at, AdapterFiles, AdapterLine, AdapterList,
+    ConstantSetting, Dependency, Layout, LayoutSource, MachineFiles, Manifest, Optimise,
+    PackageSource, Processes, ServerSettings, SettingValue, TargetConfig, DEFAULT_SERVER_SETTINGS,
+    DEFAULT_TASKS, GENERATED_FILES, LARGEST_MAX_LENGTH, MAX_LENGTH_IN_16_BITS,
 };
 
 /// `croft.toml` as written, before it is turned into a `Manifest`.
@@ -149,8 +149,9 @@ struct RawTarget {
     include_folders: Vec<Spanned<String>>,
     #[serde(default)]
     library_folders: Vec<Spanned<String>>,
-    /// The adapter modules, `adapters = ["platform", "std.stdio_files"]`, or
-    /// the old table of ports, kept only to say what replaced it.
+    /// The table that names the adapter filling each port, which is read
+    /// again with `toml_edit` to keep where each line is written, or the
+    /// old `adapters = [...]` list, kept only to say what replaced it.
     adapters: Option<Spanned<toml::Value>>,
     machine: Option<Spanned<String>>,
     /// The old `checks` setting, kept only to say it has been removed.
@@ -226,6 +227,10 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
     };
 
     let mut targets = Vec::new();
+
+    // The adapters tables are read from the document as written, which
+    // keeps where each line's key and value are.
+    let document = toml_edit::ImDocument::parse(text).ok();
 
     for (target_name, target) in &raw.target {
         let target_name = name(target_name);
@@ -313,7 +318,13 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         let max_length = max_length(text, source, target.max_length.as_ref(), cc.as_deref())?;
         let constants = constant_settings(text, source, &target_name, &target.constants)?;
 
-        let adapters = adapter_modules(text, source, &target_name, target.adapters.as_ref())?;
+        let (adapters, adapter_list) = adapter_table(
+            text,
+            source,
+            &target_name,
+            target.adapters.as_ref(),
+            document.as_ref(),
+        )?;
 
         targets.push(TargetConfig {
             name: target_name,
@@ -323,6 +334,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             include_folders,
             library_folders,
             adapters,
+            adapter_list,
             machine,
             debug: target.debug.unwrap_or(true),
             error_short_codes: target.error_short_codes.unwrap_or(false),
@@ -1051,52 +1063,233 @@ fn compiler(
     Ok(Some(written.get_ref().trim().to_string()))
 }
 
-/// A target's `adapters`: the modules whose `@adapter` functions fill its
-/// ports. The old `[target.<name>.adapters]` table, which named an adapter
-/// for each port, gets an error that shows the list.
-fn adapter_modules(
+/// A target's `[target.<name>.adapters]` table, each line naming the
+/// adapter function that fills a port, or the old `adapters = [...]` list
+/// of modules, which `croft check` reports with the table to write.
+fn adapter_table(
     text: &str,
     source: SourceId,
     target: &Identifier,
     written: Option<&Spanned<toml::Value>>,
-) -> Result<Vec<Identifier>, Diagnostic> {
+    document: Option<&toml_edit::ImDocument<&str>>,
+) -> Result<(Vec<AdapterLine>, Option<AdapterList>), Diagnostic> {
     let Some(written) = written else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     };
 
-    let at = span_at(text, written.span().start, source);
-
-    let toml::Value::Array(items) = written.get_ref() else {
+    if let toml::Value::Array(items) = written.get_ref() {
         let key = text[..written.span().start]
             .rfind("adapters")
             .unwrap_or(written.span().start);
 
+        let at = span_at(text, written.span().start, source);
+
+        let modules = (items.iter())
+            .filter_map(|item| item.as_str())
+            .map(|module| Identifier {
+                name: module.to_string(),
+                span: at,
+            })
+            .collect();
+
+        let list = AdapterList {
+            modules,
+            key: span_at(text, key, source),
+        };
+
+        return Ok((Vec::new(), Some(list)));
+    }
+
+    let table = (document.map(|document| document.as_table()))
+        .and_then(|root| root.get("target"))
+        .and_then(|targets| targets.as_table_like())
+        .and_then(|targets| targets.get(&target.name))
+        .and_then(|found| found.as_table_like())
+        .and_then(|found| found.get("adapters"))
+        .and_then(|adapters| adapters.as_table_like());
+
+    let Some(table) = table else {
         let message = format!(
-            "`[target.{}.adapters]` was removed from Croft: list the modules that hold the \
-             target's adapters instead, as `adapters = [\"platform\", \"std.stdio_files\"]` \
-             under `[target.{}]`",
+            "`adapters` under `[target.{}]` is a table of its own, `[target.{}.adapters]`, whose lines each name a port and the adapter that fills it, such as `{EXAMPLE_LINE}`",
             target.name, target.name
         );
 
-        return Err(Diagnostic::new(message, span_at(text, key, source)));
+        return Err(Diagnostic::new(
+            message,
+            span_at(text, written.span().start, source),
+        ));
     };
 
-    let mut modules = Vec::new();
+    let mut lines = Vec::new();
+    read_adapter_lines(text, source, target, table, "", &mut lines)?;
 
-    for item in items {
-        let toml::Value::String(module) = item else {
-            let message = "each of a target's `adapters` is a module's name in quotes, such as \
-                           `\"std.stdio_files\"`";
-            return Err(Diagnostic::new(message, at));
+    lines.sort_by_key(|line| (line.port.span.line, line.port.span.column));
+
+    for line in &lines {
+        check_adapter_line(target, line)?;
+    }
+
+    Ok((lines, None))
+}
+
+/// The line every message about an adapters table shows.
+const EXAMPLE_LINE: &str = "engine.screen_setup = \"engine.desktop_screen_setup\"";
+
+/// Reads the lines of `table`, part of a target's adapters table whose keys
+/// so far are `prefix`, into `lines`. A dotted key, `engine.screen_setup`,
+/// is a table inside a table, so every key down to the value is joined.
+fn read_adapter_lines(
+    text: &str,
+    source: SourceId,
+    target: &Identifier,
+    table: &dyn toml_edit::TableLike,
+    prefix: &str,
+    lines: &mut Vec<AdapterLine>,
+) -> Result<(), Diagnostic> {
+    for (key, _) in table.iter() {
+        let Some((written_key, item)) = table.get_key_value(key) else {
+            continue;
         };
 
-        modules.push(Identifier {
-            name: module.clone(),
-            span: at,
+        let port = match prefix {
+            "" => key.to_string(),
+            _ => format!("{prefix}.{key}"),
+        };
+
+        // A message about the line points at the start of its key, which
+        // is where the line starts, past any quote.
+        let start = written_key.span().map_or(0, |span| span.start);
+        let start = text[..start].rfind('\n').map_or(0, |at| at + 1);
+        let start = start + (text[start..].len() - text[start..].trim_start().len());
+        let inside = start + usize::from(text[start..].starts_with('"'));
+        let key_span = span_at(text, inside, source);
+
+        let inner: Option<&dyn toml_edit::TableLike> = match item {
+            toml_edit::Item::Table(inner) => Some(inner),
+            toml_edit::Item::Value(toml_edit::Value::InlineTable(inner)) if inner.is_dotted() => {
+                Some(inner)
+            }
+            _ => None,
+        };
+
+        if let Some(inner) = inner {
+            read_adapter_lines(text, source, target, inner, &port, lines)?;
+            continue;
+        }
+
+        let value = item.as_value();
+        let value_start = value
+            .and_then(|value| value.span())
+            .map_or(start, |span| span.start);
+
+        let Some(adapter) = value.and_then(|value| value.as_str()) else {
+            let kind = match value {
+                Some(toml_edit::Value::Integer(_)) => "a whole number",
+                Some(toml_edit::Value::Float(_)) => "a number with a fraction",
+                Some(toml_edit::Value::Boolean(_)) => "`true` or `false`",
+                Some(toml_edit::Value::Datetime(_)) => "a date",
+                Some(toml_edit::Value::Array(_)) => "a list",
+                _ => "a table",
+            };
+
+            let message = format!(
+                "`{port}` under `[target.{}.adapters]` is set to {kind}, but each line there names the adapter function that fills a port, in quotes, such as `{EXAMPLE_LINE}`",
+                target.name
+            );
+
+            return Err(Diagnostic::new(message, span_at(text, value_start, source)));
+        };
+
+        let inside = value_start + usize::from(text[value_start..].starts_with('"'));
+
+        lines.push(AdapterLine {
+            port: Identifier {
+                name: port,
+                span: key_span,
+            },
+            adapter: Identifier {
+                name: adapter.to_string(),
+                span: span_at(text, inside, source),
+            },
         });
     }
 
-    Ok(modules)
+    Ok(())
+}
+
+/// Checks how a line of a target's adapters table is written: both sides
+/// have a module in front, and a `*` is only in the last part of each,
+/// once, on both sides or neither.
+fn check_adapter_line(target: &Identifier, line: &AdapterLine) -> Result<(), Diagnostic> {
+    let port = &line.port.name;
+    let adapter = &line.adapter.name;
+    let (port_module, port_name) = line.port_parts();
+    let (adapter_module, adapter_name) = line.adapter_parts();
+
+    if port_module.is_empty() {
+        let message = format!(
+            "`{port}` under `[target.{}.adapters]` needs its module in front, since each key there is a port's full name, such as `{EXAMPLE_LINE}`",
+            target.name
+        );
+
+        return Err(Diagnostic::new(message, line.port.span));
+    }
+
+    if adapter_module.is_empty() {
+        let message = format!(
+            "`\"{adapter}\"` needs its module in front, since each line under `[target.{}.adapters]` names the adapter function in full, such as `{EXAMPLE_LINE}`",
+            target.name
+        );
+
+        return Err(Diagnostic::new(message, line.adapter.span));
+    }
+
+    let stars = |text: &str| text.matches('*').count();
+
+    for (whole, module, span) in [
+        (port, port_module, line.port.span),
+        (adapter, adapter_module, line.adapter.span),
+    ] {
+        if stars(module) > 0 {
+            let message = format!(
+                "only the last part of `{whole}` can hold a `*`, as in `engine.\"screen_*\" = \"engine.desktop_screen_*\"`"
+            );
+
+            return Err(Diagnostic::new(message, span));
+        }
+    }
+
+    for (whole, name, span) in [
+        (port, port_name, line.port.span),
+        (adapter, adapter_name, line.adapter.span),
+    ] {
+        if stars(name) > 1 {
+            let message = format!(
+                "`{whole}` holds more than one `*`, but a line can match only one part of each name, as in `engine.\"screen_*\" = \"engine.desktop_screen_*\"`"
+            );
+
+            return Err(Diagnostic::new(message, span));
+        }
+    }
+
+    match (stars(port_name), stars(adapter_name)) {
+        (1, 0) => {
+            let message = format!(
+                "`{}` names ports with a `*`, so its adapter needs one `*` too, standing for the same text, such as `engine.\"screen_*\" = \"engine.desktop_screen_*\"`",
+                line.written().split(" = ").next().unwrap_or(port)
+            );
+
+            Err(Diagnostic::new(message, line.adapter.span))
+        }
+        (0, 1) => {
+            let message = format!(
+                "`\"{adapter}\"` holds a `*`, but `{port}` names one port, so name the one adapter that fills it, such as `{EXAMPLE_LINE}`"
+            );
+
+            Err(Diagnostic::new(message, line.adapter.span))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// The error for a target that still sets `strings_length` or
