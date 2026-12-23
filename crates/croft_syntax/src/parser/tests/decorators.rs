@@ -483,3 +483,152 @@ fn reports_a_constraint_function_written_wrongly() {
         assert_eq!(parse_error(source), message, "{source}");
     }
 }
+
+/// The paths an adapter's `native:` names, or its `libraries:`, as written.
+fn written(adapter: &crate::ast::FunctionDecl, name: &str) -> Vec<String> {
+    let decorator = adapter.decorator("adapter").expect("an adapter");
+
+    (decorator.texts(name).into_iter())
+        .map(|text| text.name)
+        .collect()
+}
+
+/// `@adapter` takes `native:` and `libraries:` after its port, in either
+/// order, each a string or a list of strings.
+#[test]
+fn reads_the_c_an_adapter_names() {
+    let cases = [
+        (
+            "@adapter(engine.screen_clear, native: [\"../platform/desktop_croft.c\", \"../platform/desktop.c\"], libraries: [\"sdl3\"])",
+            vec!["../platform/desktop_croft.c", "../platform/desktop.c"],
+            vec!["sdl3"],
+        ),
+        (
+            "@adapter(engine.screen_clear, libraries: \"sdl3\", native: \"desktop.c\")",
+            vec!["desktop.c"],
+            vec!["sdl3"],
+        ),
+        (
+            "@adapter(engine.screen_clear, native: \"desktop.c\")",
+            vec!["desktop.c"],
+            vec![],
+        ),
+        (
+            "@adapter(\n  engine.screen_clear,\n  native: [\n    \"desktop.c\",\n  ],\n)",
+            vec!["desktop.c"],
+            vec![],
+        ),
+    ];
+
+    for (decorator, native, libraries) in cases {
+        let source = format!(
+            "module engine\n{decorator}\nfn desktop_screen_clear(color: Int) {{ native desktop_screen_clear(color) }}\n"
+        );
+        let file = parse_ok(&source);
+
+        let [ContextItem::Function(adapter)] = &only_context(&file).items[..] else {
+            panic!("expected a function")
+        };
+
+        assert_eq!(
+            adapter.adapted_port().map(|p| p.text()),
+            Some("engine.screen_clear".to_string()),
+            "{decorator}"
+        );
+        assert_eq!(written(adapter, "native"), native, "{decorator}");
+        assert_eq!(written(adapter, "libraries"), libraries, "{decorator}");
+    }
+}
+
+/// The span of each path is the string's, so errors and the editor can
+/// point at it.
+#[test]
+fn places_each_native_path_at_its_string() {
+    let source = "module engine\n@adapter(engine.screen_clear, native: [\"a.c\", \"b.c\"])\nfn clear() { native clear() }\n";
+    let file = parse_ok(source);
+
+    let [ContextItem::Function(adapter)] = &only_context(&file).items[..] else {
+        panic!("expected a function")
+    };
+
+    let spans: Vec<(u32, u32)> = (adapter.decorator("adapter").unwrap().texts("native"))
+        .iter()
+        .map(|text| (text.span.line, text.span.column))
+        .collect();
+
+    assert_eq!(spans, [(2, 40), (2, 47)]);
+}
+
+/// Anything but a string or a list of them, an unknown name, a repeat, a
+/// named argument before the port, or a named argument on another
+/// decorator is an error saying what `@adapter` takes.
+#[test]
+fn reports_the_c_an_adapter_names_written_wrongly() {
+    let cases = [
+        (
+            "@adapter(engine.screen_clear, native: desktop)",
+            "`native:` takes a file's path in quotes, or a list of them, such as `native: \"desktop.c\"` or `native: [\"desktop.c\", \"art.c\"]`",
+        ),
+        (
+            "@adapter(engine.screen_clear, native: [\"a.c\", 3])",
+            "`native:` takes a file's path in quotes, or a list of them, such as `native: \"desktop.c\"` or `native: [\"desktop.c\", \"art.c\"]`",
+        ),
+        (
+            "@adapter(engine.screen_clear, native: \"{name}.c\")",
+            "`native:` takes a file's path in quotes, or a list of them, such as `native: \"desktop.c\"` or `native: [\"desktop.c\", \"art.c\"]`",
+        ),
+        (
+            "@adapter(engine.screen_clear, libraries: sdl3)",
+            "`libraries:` takes a C library's name in quotes, or a list of them, such as `libraries: \"sdl3\"` or `libraries: [\"sdl3\", \"m\"]`",
+        ),
+        (
+            "@adapter(engine.screen_clear, files: [\"desktop.c\"])",
+            "`@adapter` has no `files:`: it takes the port it fills, then `native:` for its C files and `libraries:` for the C libraries they call, as in `@adapter(engine.screen_clear, native: [\"desktop.c\"], libraries: [\"sdl3\"])`",
+        ),
+        (
+            "@adapter(engine.screen_clear, native: \"a.c\", native: \"b.c\")",
+            "`native:` is written twice on `@adapter(engine.screen_clear, ...)`: put every file in one list, as in `native: [\"a.c\", \"b.c\"]`",
+        ),
+        (
+            "@adapter(engine.screen_clear, libraries: \"sdl3\", libraries: \"m\")",
+            "`libraries:` is written twice on `@adapter(engine.screen_clear, ...)`: put every library in one list, as in `libraries: [\"sdl3\", \"m\"]`",
+        ),
+        (
+            "@adapter(native: \"desktop.c\", engine.screen_clear)",
+            "`@adapter` names the port it fills first, then `native:` and `libraries:`, as in `@adapter(engine.screen_clear, native: [\"desktop.c\"])`",
+        ),
+        (
+            "@adapter(native: \"desktop.c\")",
+            "`@adapter` names the port it fills first, then `native:` and `libraries:`, as in `@adapter(engine.port, native: [\"desktop.c\"])`",
+        ),
+        (
+            "@adapter(engine.screen_clear, native = \"desktop.c\")",
+            "a named argument takes `:`, as in `native: \"desktop.c\"`",
+        ),
+        (
+            "@io(native: \"desktop.c\")",
+            "`@io` takes no arguments: only `@adapter` takes `native:` and `libraries:`",
+        ),
+    ];
+
+    for (decorator, message) in cases {
+        let source = format!("module engine\n{decorator}\nfn clear(color: Int) {{ Unit }}\n");
+        assert_eq!(parse_error(&source), message, "{decorator}");
+    }
+}
+
+/// The decorator's text, for messages, keeps its named arguments.
+#[test]
+fn writes_out_a_decorator_with_named_arguments() {
+    let source = "module engine\n@adapter(engine.screen_clear, native: [\"a.c\", \"b.c\"], libraries: \"sdl3\")\nfn clear() { native clear() }\n";
+    let file = parse_ok(source);
+
+    let [ContextItem::Function(adapter)] = &only_context(&file).items[..] else {
+        panic!("expected a function")
+    };
+
+    assert_eq!(
+        adapter.decorator("adapter").unwrap().text(),
+        "@adapter(engine.screen_clear, native: [\"a.c\", \"b.c\"], libraries: \"sdl3\")"
+    );
+}
