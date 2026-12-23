@@ -103,8 +103,9 @@ Then, by command:
   standard modules.
 - `compile`: `target`, the target the C was written for; `files`, every file
   the compiler wrote as `{ "name", "contents" }` (`program.c`, `program.h`,
-  `croft.h`, `croft_runtime.c` and the C of any standard adapter, such as
-  `croft_files.c`); and `links`, what the program has to be linked with for
+  `croft.h`, `croft_runtime.c` and the C of any standard adapter with the
+  header that declares its natives, such as `croft_files.c` and
+  `croft_files.h`); and `links`, what the program has to be linked with for
   the standard adapters it binds, such as `["-lcurl"]` for `std.curl_http`. A page
   that can't link a library can refuse those programs.
 - `format`: `text`, the formatted file, or a diagnostic when it doesn't parse.
