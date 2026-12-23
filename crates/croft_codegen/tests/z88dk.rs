@@ -822,6 +822,35 @@ fn gives_natives_plain_enums_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
+/// Plain C natives for each kind of value build and run where `int` has
+/// 16 bits: numbers convert to the header's types, strings come as C
+/// strings, and `Bytes` and records by pointer.
+#[test]
+fn calls_plain_c_for_each_kind_of_value_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/plain_natives");
+    let z80 = generate_for_z80(&source, "test", "plain_natives_z88dk");
+
+    fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+    fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
+
+    let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
+
+    assert_eq!(
+        found,
+        vec![(
+            Some(0),
+            "ready\n7000\ngreen\n31\n22\nSam\nScie\n[]\n294\n5 15\nempty\n48 6".to_string()
+        )]
+    );
+
+    fs::remove_dir_all(z80).ok();
+}
+
 /// Native C that leaves out the natives the program doesn't call, by the
 /// `CROFT_USES_` defines in program.h, builds and runs where `int` has 16
 /// bits: the native it calls is built, and the one it doesn't isn't.

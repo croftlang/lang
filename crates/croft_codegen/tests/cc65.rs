@@ -380,7 +380,7 @@ struct Compared {
 /// runs against what it expects instead. `hashed_collections` runs only its
 /// `full` target: its `test` target's maps don't fit in a 6502's 64 KB,
 /// where it's 25 KB too large.
-const COMPARED: [Compared; 29] = [
+const COMPARED: [Compared; 30] = [
     on_its_own("arithmetic", &ARITHMETIC),
     on_its_own("byte_index_ends", &BYTE_INDEX_ENDS),
     on_its_own("repeat_counts", &REPEAT_COUNTS),
@@ -441,6 +441,12 @@ const COMPARED: [Compared; 29] = [
     },
     Compared {
         name: "native_uses",
+        target: "test",
+        natives: &["natives.c"],
+        cases: &[""],
+    },
+    Compared {
+        name: "plain_natives",
         target: "test",
         natives: &["natives.c"],
         cases: &[""],

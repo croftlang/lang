@@ -1,0 +1,77 @@
+module native_shelf
+
+import { to_bytes } from std.text
+import { Box, Empty, Light } from shelf
+
+@adapter(shelf.reset, native: "natives.c")
+fn reset() {
+  native shelf_reset()
+}
+
+@adapter(shelf.ready, native: "natives.c")
+fn ready(): Bool {
+  native shelf_ready()
+}
+
+@adapter(shelf.scaled, native: "natives.c")
+fn scaled(count: Int & Range(0, 100)): Int {
+  native shelf_scaled(count)
+}
+
+@adapter(shelf.next_light, native: "natives.c")
+fn next_light(light: Light): Light {
+  native shelf_next_light(light)
+}
+
+@adapter(shelf.greet, native: "natives.c")
+fn greet(name: String & Length(0, 8)): Int {
+  native shelf_greet(name)
+}
+
+@adapter(shelf.title_length, native: "natives.c")
+fn title_length(): Int {
+  native shelf_title_length("Sam and the Scientists")
+}
+
+@adapter(shelf.name, native: "natives.c")
+fn name(): String & Length(0, 16) {
+  native shelf_name()
+}
+
+@adapter(shelf.short_name, native: "natives.c")
+fn short_name(): String & Length(0, 4) {
+  native shelf_short_name()
+}
+
+@adapter(shelf.no_name, native: "natives.c")
+fn no_name(): String & Length(0, 8) {
+  native shelf_no_name()
+}
+
+@adapter(shelf.sum, native: "natives.c")
+fn sum(data: Bytes): Int {
+  native shelf_sum(data, data.length())
+}
+
+// The bytes wait in `data`, kept in the result's room, while C says
+// whether there were any.
+@adapter(shelf.filled, native: "natives.c")
+fn filled(most: Int & Range(1, 8)): Result<Bytes, Empty> & Length(0, most) {
+  let data: Bytes & Length(0, most) = native shelf_fill(most)
+
+  if !native shelf_filled_some() {
+    Err(Empty)
+  }
+
+  Ok(data)
+}
+
+@adapter(shelf.area, native: "natives.c")
+fn area(box: Box): Int {
+  native shelf_area(box)
+}
+
+@adapter(shelf.bigger, native: "natives.c")
+fn bigger(box: Box): Box {
+  native shelf_bigger(box)
+}

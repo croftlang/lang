@@ -476,6 +476,46 @@ fn reports_an_adapter_table_of_machines_only() {
     );
 }
 
+/// A port module and an adapter module calling `body` from `screen.c`,
+/// checked in a folder holding `screen.c` and, when there's one, a
+/// `screen.h` holding `header`.
+fn screen_natives(name: &str, header: Option<&str>, body: &str) -> Vec<String> {
+    let root = folder(name, &["platform/screen.c"]);
+
+    if let Some(header) = header {
+        fs::write(root.join("platform/screen.h"), header).unwrap();
+    }
+
+    let game =
+        "module game\n\n@export\nerror Missing\n\n@export\n@port\nfn wide(a: Int, b: Int)\n\n\
+                @export\n@port\nfn title()\n\n@export\n@port\nfn score(): Result<Int, Missing>\n\n\
+                @io\nfn main() {\n  wide(1, 2)\n  title()\n  let given = score()\n}\n";
+
+    let adapters = format!(
+        "module spectrum\n\nimport {{ Missing }} from game\n\n\
+         @adapter(game.wide, native: \"../platform/screen.c\")\nfn wide(a: Int, b: Int) {{ native screen_wide(a, b) }}\n\n\
+         @adapter(game.title, native: \"../platform/screen.c\")\nfn title() {{ native screen_title(\"Sam\") }}\n\n\
+         @adapter(game.score, native: \"../platform/screen.c\")\nfn score(): Result<Int, Missing> {{\n{body}\n}}\n"
+    );
+
+    let toml = "[package]\nname = \"game\"\n\n[target.zx]\nmain = \"game.main\"\n\n\
+                [target.zx.adapters]\ngame.\"*\" = \"spectrum.*\"\n";
+
+    let errors = check_at(
+        Some(&root),
+        &[
+            ("game/game.croft", game),
+            ("game/spectrum.croft", &adapters),
+        ],
+        toml,
+    )
+    .err()
+    .unwrap_or_default();
+
+    fs::remove_dir_all(&root).ok();
+    errors
+}
+
 /// The header for `screen_natives` that declares every native plainly.
 const SCREEN_H: &str = "/* The screen. */\n#ifndef SCREEN_H\n#define SCREEN_H\n\
                         void screen_wide(long a, long b);\nvoid screen_title(const char *title);\n\
@@ -483,3 +523,57 @@ const SCREEN_H: &str = "/* The screen. */\n#ifndef SCREEN_H\n#define SCREEN_H\n\
 
 /// The adapter's body for `score` that makes its `Result` from a plain value.
 const SCORE: &str = "  let score: Int = native screen_score()\n  Ok(score)";
+
+/// Natives the header beside their C declares plainly are all right.
+#[test]
+fn takes_natives_a_header_declares() {
+    assert_eq!(
+        screen_natives("declared", Some(SCREEN_H), SCORE),
+        Vec::<String>::new()
+    );
+}
+
+/// A native no header declares is an error naming the headers Croft
+/// looked in, with a declaration to paste.
+#[test]
+fn reports_a_native_no_header_declares() {
+    let header = SCREEN_H.replace("void screen_wide(long a, long b);\n", "");
+
+    assert_eq!(
+        screen_natives("undeclared", Some(&header), SCORE),
+        ["no header declares `native screen_wide`: Croft looked in `screen.h`, beside the C files the adapter names. Declare it in a header beside its C file, such as `void screen_wide(long a, long b);`"]
+    );
+
+    let errors = screen_natives("no_header", None, SCORE);
+
+    assert_eq!(
+        errors[0],
+        "no header declares `native screen_wide`: there's no header beside the C files the adapter names, so add one, such as `screen.h` beside `screen.c`, with `void screen_wide(long a, long b);` in it"
+    );
+    assert_eq!(errors.len(), 3, "{errors:?}");
+}
+
+/// A header declaring a native the way they were written before Croft
+/// 0.20 is an error showing the plain declaration.
+#[test]
+fn reports_a_native_declared_the_old_way() {
+    let header = SCREEN_H.replace(
+        "void screen_title(const char *title);",
+        "void screen_title(croft_string_view title, croft_unit *out);",
+    );
+
+    assert_eq!(
+        screen_natives("old", Some(&header), SCORE),
+        ["`screen.h` declares `screen_title` the way natives were written before Croft 0.20: `void screen_title(croft_string_view title, croft_unit *out);`. A native now takes plain C values and gives back its result, so declare it as `void screen_title(const char *argument_1);` and change its C to match"]
+    );
+}
+
+/// A `Result` straight from `native` is an error saying the adapter's body
+/// makes it, and nothing more about its header.
+#[test]
+fn reports_a_result_from_a_native() {
+    assert_eq!(
+        screen_natives("result", Some(SCREEN_H), "  native screen_score()"),
+        ["`native screen_score` can't give back `Result<Int, Missing>`: C gives back a plain value, and the adapter's body makes the `Result` from it, such as `let value: Int = native screen_score()` followed by `Ok(value)`"]
+    );
+}
