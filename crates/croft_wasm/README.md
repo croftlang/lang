@@ -105,6 +105,6 @@ Then, by command:
   the compiler wrote as `{ "name", "contents" }` (`program.c`, `program.h`,
   `croft.h`, `croft_runtime.c` and the C of any standard adapter, such as
   `croft_files.c`); and `links`, what the program has to be linked with for
-  the standard adapters it binds, such as `["-lcurl"]` for `CurlHttp`. A page
+  the standard adapters it binds, such as `["-lcurl"]` for `std.curl_http`. A page
   that can't link a library can refuse those programs.
 - `format`: `text`, the formatted file, or a diagnostic when it doesn't parse.
