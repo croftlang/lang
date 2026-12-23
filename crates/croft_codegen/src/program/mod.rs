@@ -34,6 +34,8 @@ mod lookup;
 mod main;
 /// The prototypes of the natives adapters call.
 pub(crate) mod natives;
+/// Croft's own C names kept clear of the user's.
+mod own_names;
 /// `Range` checks a function's callers have already made.
 pub(crate) mod proven_ranges;
 /// Which functions may write their result in parts.
@@ -51,7 +53,10 @@ mod tasks;
 /// Functions nothing calls, left out.
 mod unused;
 
+use std::collections::BTreeSet;
+
 use croft_analysis::manifest::Processes;
+use croft_analysis::native::declared_names;
 use croft_analysis::Type;
 
 use crate::{GeneratedFile, Generator, TargetError};
@@ -285,6 +290,10 @@ impl<'a> Generator<'a> {
         // Text too long for one string literal is kept in arrays before it's used.
         let source = format!("{}{source}", self.long_text_arrays(&source));
 
+        // Croft's own C names are kept clear of those the user's C declares,
+        // and calls to natives get their natives' names back.
+        let (header, source) = self.clear_of_natives(header, source, &reached);
+
         let runtime_header = RUNTIME_HEADER
             .replace(
                 "#ifndef CROFT_STRING_CAPACITY\n#define CROFT_STRING_CAPACITY 32\n#endif",
@@ -458,6 +467,51 @@ impl<'a> Generator<'a> {
         (names.iter())
             .map(|name| format!("#include \"{name}\"\n"))
             .collect()
+    }
+
+    /// `header` and `source`, program.h and program.c, with each of Croft's
+    /// own C names that a header program.c includes also declares, or that
+    /// names a native the program calls, given another (see `own_names`),
+    /// and each marked call to a native given the native's name. `reached`
+    /// is the standard adapters' C.
+    fn clear_of_natives(&self, header: String, source: String, reached: &str) -> (String, String) {
+        let mut declared: BTreeSet<String> = (self.natives.borrow().iter())
+            .map(|call| call.name.clone())
+            .collect();
+
+        for adapter in
+            (self.bindings.values()).filter_map(|adapter| croft_std::adapter(&adapter.context))
+        {
+            declared.extend(declared_names(adapter.h));
+        }
+
+        for header in self.program.target_headers(&self.target) {
+            let text = std::fs::read_to_string(&header.path).unwrap_or_default();
+            declared.extend(declared_names(&text));
+        }
+
+        let externs = self.extern_functions();
+        let externs: Vec<&str> = externs.lines().collect();
+
+        let names = own_names::own_names(
+            &[&header, &source],
+            &declared,
+            &externs,
+            &[RUNTIME_HEADER, reached],
+        );
+
+        let header = own_names::renamed(&header, &names);
+        let source = own_names::renamed(&source, &names);
+
+        *self.own_names.borrow_mut() = names;
+
+        (header, source)
+    }
+
+    /// The C name `name` has in the finished C: the one `clear_of_natives`
+    /// gave it instead, if any.
+    pub(crate) fn finished_name(&self, name: String) -> String {
+        self.own_names.borrow().get(&name).cloned().unwrap_or(name)
     }
 
     /// What program.h gives the standard adapters' C beyond the program's

@@ -105,6 +105,9 @@ written on them rather than ones worked out from Croft's calls. C may pass it
 any number, so it takes each whole number as a `croft_int` and checks every
 argument itself. It goes on a function with a body and no type parameters,
 not on a `@port`, `@adapter` or `@task` function or a named signature.
+Since C calls it by that C name, a header beside an adapter's C that
+declares the same name is a `croft check` error saying to rename one of
+them (see [Native](#native)).
 
 `@extern` doesn't let other modules use the function: write `@export`
 above it too for that. When Croft calls it with arguments it has already
@@ -1451,6 +1454,14 @@ is one declared the way natives were written before Croft 0.20, with
 declaration. A `Result` or an `Option` straight from `native` is an error
 too, since C gives back a plain value and the adapter's body makes the
 `Result`.
+
+A native keeps its own name in C, so Croft's C names for the program keep
+clear of what the user's C declares. When one of them, such as the C name
+`screen_setup` of the adapter `setup` in module `screen`, is also a native
+the program calls or a name a header `program.c` includes declares (a
+function, variable, type, macro or enum constant), Croft gives its own
+another, `croft_own_screen_setup`. Only an [`@extern`](#extern) function
+keeps its C name whatever a header declares.
 
 `program.h` defines `CROFT_USES_` and the native's name, such as
 `CROFT_USES_text_tile`, for each one the program still calls once unused

@@ -577,3 +577,47 @@ fn reports_a_result_from_a_native() {
         ["`native screen_score` can't give back `Result<Int, Missing>`: C gives back a plain value, and the adapter's body makes the `Result` from it, such as `let value: Int = native screen_score()` followed by `Ok(value)`"]
     );
 }
+
+/// An `@extern` function's C name is the one C outside the program calls
+/// it by, so Croft can't rename it the way it renames its other C names.
+/// When a header beside an adapter's C declares that name too, as a native
+/// or as anything else, it's an error naming both.
+#[test]
+fn reports_an_extern_function_whose_c_name_a_header_declares() {
+    let root = folder("extern_clash", &["platform/screen.c"]);
+
+    let header = "#ifndef SCREEN_H\n#define SCREEN_H\nvoid screen_wide(long a, long b);\n\
+                  extern long game_ticks;\nvoid game_tick(void);\n#endif\n";
+
+    fs::write(root.join("platform/screen.h"), header).unwrap();
+
+    let game = "module game\n\n@export\n@port\nfn wide(a: Int, b: Int)\n\n\
+                @export, @extern, @io\nfn tick() {\n  wide(1, 2)\n}\n\n\
+                @export, @extern\nfn ticks(): Int {\n  3\n}\n\n\
+                @export, @extern\nfn tock(): Int {\n  4\n}\n\n\
+                @io\nfn main() {\n  tick()\n}\n";
+
+    let adapters = "module spectrum\n\n\
+                    @adapter(game.wide, native: \"../platform/screen.c\")\nfn wide(a: Int, b: Int) { native screen_wide(a, b) }\n";
+
+    let toml = "[package]\nname = \"game\"\n\n[target.zx]\nmain = \"game.main\"\n\n\
+                [target.zx.adapters]\ngame.\"*\" = \"spectrum.*\"\n";
+
+    let errors = check_at(
+        Some(&root),
+        &[("game/game.croft", game), ("game/spectrum.croft", adapters)],
+        toml,
+    )
+    .err()
+    .unwrap_or_default();
+
+    fs::remove_dir_all(&root).ok();
+
+    assert_eq!(
+        errors,
+        [
+            "`tick` is `@extern`, so C outside the program calls it by its C name, `game_tick`, and `screen.h` declares `game_tick` too. Croft can't give an `@extern` function another C name, so rename `tick` or the `game_tick` in `screen.h`",
+            "`ticks` is `@extern`, so C outside the program calls it by its C name, `game_ticks`, and `screen.h` declares `game_ticks` too. Croft can't give an `@extern` function another C name, so rename `ticks` or the `game_ticks` in `screen.h`",
+        ]
+    );
+}

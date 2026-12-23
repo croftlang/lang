@@ -1,0 +1,42 @@
+module screen
+
+// screen.h declares `screen_WIDTH`, `screen_count`, `screen_Speed` and
+// `screen_Speed_Fast` too.
+const WIDTH: Int = 256
+
+let mut count: Int = 0
+
+enum Speed { Slow, Fast }
+
+let mut speed: Speed = Speed.Slow
+
+// Copies its string, so it stays a function, which would be `screen_setup`.
+@adapter(main.setup, native: "screen.c")
+fn setup(name: String & Length(0, 32)) {
+  native screen_setup(name)
+}
+
+// Written where it's called, with no function of its own.
+@adapter(main.poll, native: "screen.c")
+fn poll(): Bool {
+  native screen_poll_events()
+}
+
+// Written where it's called too, though its C name is the native's.
+@adapter(main.clear, native: "screen.c")
+fn clear(color: Int) {
+  native screen_clear(color)
+}
+
+// More than a native call, so it stays a function, which would be
+// `screen_frames`.
+@adapter(main.frames, native: "screen.c")
+fn frames(): Int {
+  count = count + 1
+  speed = Speed.Fast
+  let fast: Int = match speed {
+    Speed.Slow -> 0,
+    Speed.Fast -> 1,
+  }
+  native screen_frames(count, WIDTH + fast)
+}

@@ -79,6 +79,9 @@ pub struct Generator<'a> {
     /// Each call an adapter makes to native C, which its prototype is
     /// written from.
     pub(crate) natives: RefCell<Vec<NativeCall>>,
+    /// Each of Croft's own C names that met one the user's C declares, and
+    /// what the finished C calls it instead (see `program/own_names.rs`).
+    pub(crate) own_names: RefCell<std::collections::BTreeMap<String, String>>,
     /// What each function gives back, with the bounds of its
     /// strings worked out from its body. One that isn't here gives back
     /// its declared type.
@@ -265,6 +268,7 @@ impl<'a> Generator<'a> {
             long_texts: RefCell::default(),
             byte_sizes: RefCell::default(),
             natives: RefCell::default(),
+            own_names: RefCell::default(),
             results: RefCell::default(),
             constraint_copies: RefCell::default(),
             task_slots: target_config.tasks,

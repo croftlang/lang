@@ -272,6 +272,158 @@ pub fn declared_functions(header: &str) -> Vec<Declared> {
     found
 }
 
+/// The words of C that a declaration may write before `(` or `;` but that
+/// never name what it declares.
+const C_WORDS: [&str; 32] = [
+    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+    "enum", "extern", "float", "for", "goto", "if", "int", "long", "register", "return", "short",
+    "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
+    "volatile", "while",
+];
+
+/// Every name `text`, a header or Croft's own C, declares at file scope, as
+/// a careful scan of its text finds them: each macro `#define` names, each
+/// function, variable and type a declaration names, and each constant of an
+/// `enum`. Fields, parameters, struct tags and what a body or a macro
+/// holds are left out, as are names in comments and strings. It's no C
+/// parser, and may find a name or two more than C would, which is all
+/// keeping Croft's names clear of the user's needs.
+pub fn declared_names(text: &str) -> Vec<String> {
+    let code = without_comments(text);
+    let mut found: Vec<String> = Vec::new();
+    let mut add = |name: &str| {
+        if !C_WORDS.contains(&name) && !name.starts_with("__") && !found.iter().any(|n| n == name) {
+            found.push(name.to_string());
+        }
+    };
+
+    // A preprocessor line, with any lines it goes on to, gives only the
+    // name it defines, if it's a `#define`.
+    let mut lines = String::new();
+    let mut going_on = false;
+
+    for line in code.split_inclusive('\n') {
+        let directive = going_on || line.trim_start().starts_with('#');
+
+        if !going_on {
+            let defined = (line.trim_start().strip_prefix('#'))
+                .and_then(|rest| rest.trim_start().strip_prefix("define"));
+
+            if let Some(rest) = defined.filter(|rest| rest.starts_with([' ', '\t'])) {
+                let name: String = (rest.trim_start().chars())
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+
+                if !name.is_empty() {
+                    add(&name);
+                }
+            }
+        }
+
+        going_on = directive && line.trim_end().ends_with('\\');
+
+        match directive {
+            true => lines.push('\n'),
+            false => lines.push_str(line),
+        }
+    }
+
+    let tokens = c_tokens(&lines);
+
+    // What each open brace is: an enum's list, or anything else.
+    let mut braces: Vec<bool> = Vec::new();
+    let mut parens = 0;
+    // After `=` at file scope or in an enum's list, up to the next `,` or
+    // `;`, names are values.
+    let mut value = false;
+
+    for (at, token) in tokens.iter().enumerate() {
+        let next = tokens.get(at + 1).map(String::as_str);
+        let before = at.checked_sub(1).map(|at| tokens[at].as_str());
+
+        match token.as_str() {
+            "{" => {
+                let enum_list = (tokens[..at].iter().rev().take(2)).any(|token| token == "enum");
+                braces.push(enum_list);
+                value = false;
+                continue;
+            }
+            "}" => {
+                braces.pop();
+                value = false;
+                continue;
+            }
+            "(" => parens += 1,
+            ")" => parens -= 1,
+            "=" if parens == 0 => value = true,
+            "," | ";" if parens == 0 => value = false,
+            _ => {}
+        }
+
+        let is_name = token.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
+
+        if !is_name || value {
+            continue;
+        }
+
+        let tagged = before.is_some_and(|before| ["struct", "union", "enum"].contains(&before));
+
+        match braces.last() {
+            // File scope: a function's name before its `(`, a pointer's in
+            // `(*name)`, and any other name before what ends it.
+            None => {
+                let pointer = before == Some("*")
+                    && at >= 2
+                    && tokens[at - 2] == "("
+                    && next == Some(")")
+                    && parens == 1;
+
+                let named =
+                    parens == 0 && !tagged && matches!(next, Some("(" | ";" | "," | "=" | "["));
+
+                if named || pointer {
+                    add(token);
+                }
+            }
+            // An enum's constants, before `,`, `=` or the closing brace.
+            Some(true) if parens == 0 && matches!(next, Some("," | "=" | "}")) => add(token),
+            Some(_) => {}
+        }
+    }
+
+    found
+}
+
+/// `code`'s tokens, for `declared_names`: each name or number whole, and
+/// each other character but white space alone.
+fn c_tokens(code: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut chars = code.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        if c.is_whitespace() {
+            continue;
+        }
+
+        let mut token = c.to_string();
+
+        if c.is_ascii_alphanumeric() || c == '_' {
+            while let Some(&next) = chars.peek() {
+                if !(next.is_ascii_alphanumeric() || next == '_') {
+                    break;
+                }
+
+                token.push(next);
+                chars.next();
+            }
+        }
+
+        tokens.push(token);
+    }
+
+    tokens
+}
+
 /// Where a declaration ending at `at` can start once preprocessor lines
 /// are left out: after the end of the last line starting with `#`.
 fn line_start_after_directive(code: &str, at: usize) -> usize {
@@ -368,6 +520,44 @@ mod tests {
         let header = "/* lamp_light(level) */\n// lamp_dim(level)\nconst char *lamp_name(void); /* \"x\" */\n#define LAMP \"lamp_glow(\"\n";
 
         assert_eq!(names(header), ["lamp_name"]);
+    }
+
+    /// Every name a header declares at file scope, of each kind, and none
+    /// it only uses: parameters, fields, tags, values, a macro's body.
+    #[test]
+    fn finds_every_name_a_header_declares() {
+        let header = "#ifndef LAMP_H\n#define LAMP_H\n#include \"program.h\"\n\
+                      #define LAMP_MOST(a, b) \\\n    lamp_most(a, b)\n\
+                      /* long lamp_hidden; */\n\
+                      extern long lamp_level, lamp_levels[4];\n\
+                      static const int lamp_start = LAMP_DIM;\n\
+                      typedef long lamp_number;\n\
+                      typedef struct lamp_shade { int width; Shop_Item item; } lamp_shade;\n\
+                      struct lamp_tag;\n\
+                      typedef void (*lamp_handler)(int (*inner)(void), long level);\n\
+                      enum lamp_colour { lamp_Red, lamp_Green = lamp_Red + 2, lamp_Blue };\n\
+                      void lamp_light(const Shop_Item *item, long level);\n\
+                      static int lamp_inline(int x) { int lamp_inside = x; return lamp_called(x); }\n\
+                      #endif\n";
+
+        assert_eq!(
+            declared_names(header),
+            [
+                "LAMP_H",
+                "LAMP_MOST",
+                "lamp_level",
+                "lamp_levels",
+                "lamp_start",
+                "lamp_number",
+                "lamp_shade",
+                "lamp_handler",
+                "lamp_Red",
+                "lamp_Green",
+                "lamp_Blue",
+                "lamp_light",
+                "lamp_inline",
+            ]
+        );
     }
 
     #[test]

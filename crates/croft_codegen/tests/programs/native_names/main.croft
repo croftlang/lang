@@ -1,0 +1,28 @@
+// A module named like the natives it calls: Croft's C names for the
+// adapters, the module's state and its constant would be those of the
+// natives and the names screen.h declares, so Croft renames its own.
+import { print } from std.console
+
+@export, @port
+fn setup(name: String & Length(0, 32))
+
+@export, @port
+fn poll(): Bool
+
+@export, @port
+fn clear(color: Int)
+
+@export, @port
+fn frames(): Int
+
+fn main() {
+  setup("Sam")
+  clear(255)
+  clear(7)
+
+  if poll() {
+    print("polled")
+  }
+
+  print(frames().to_string())
+}

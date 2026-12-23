@@ -57,6 +57,53 @@ pub fn is_upper_snake_case(name: &str) -> bool {
         && name.chars().next().is_some_and(|c| c.is_uppercase())
 }
 
+/// A Croft name as a C identifier, different for every two names. ASCII
+/// letters, digits and `_` stay as they are, and `_0` starts a code for
+/// anything else: any other letter is `_0x`, its code in hex and `_` (`café`
+/// is `caf_0xe9_`), and a `_` written just before a `0` is `_0_`. A `.` and
+/// the brackets, commas and spaces of a generic instance's name become one
+/// `_`, with none at the end.
+///
+/// A `_` that stands for a `.` can't be read as a written one, because of how
+/// Croft names are written: a part before a `.` is in PascalCase, so it never
+/// holds `_`, and a part after one never starts with a digit, so it never
+/// starts a code either.
+pub fn c_identifier(name: &str) -> String {
+    let mut out = String::new();
+    let mut separated = false;
+    let mut chars = name.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        let is_separator = c.is_ascii() && !c.is_ascii_alphanumeric() && c != '_';
+
+        if is_separator {
+            separated = true;
+            continue;
+        }
+
+        if separated && !out.is_empty() {
+            out.push('_');
+        }
+
+        separated = false;
+
+        match c {
+            '_' if chars.peek() == Some(&'0') => out.push_str("_0_"),
+            c if c.is_ascii() => out.push(c),
+            c => out.push_str(&format!("_0x{:x}_", u32::from(c))),
+        }
+    }
+
+    out
+}
+
+/// The C name of what `context` declares as `name`, such as `screen_setup`
+/// for `setup` in module `screen`: the C name codegen gives a function,
+/// and the one C outside the program calls an `@extern` function by.
+pub fn c_name(context: &str, name: &str) -> String {
+    format!("{}_{}", c_identifier(context), c_identifier(name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -14,6 +14,19 @@ use std::collections::BTreeSet;
 
 use crate::function::mentions;
 
+/// What a call to a native is written with in front of the native's name
+/// until the C is finished, so nothing that reads the C on the way, such
+/// as `without_unused`, takes it for one of Croft's own functions with the
+/// same name. `own_names::renamed` takes it off again. No Croft name gives
+/// a C name starting this way.
+pub const MARK: &str = "croft_native__";
+
+/// The name a call to the native `name` is written with until the C is
+/// finished (see `MARK`).
+pub fn marked(name: &str) -> String {
+    format!("{MARK}{name}")
+}
+
 /// One call to a native, by its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NativeCall {
@@ -28,7 +41,7 @@ pub struct NativeCall {
 pub fn native_uses(calls: &[NativeCall], source: &str) -> Vec<String> {
     let names: BTreeSet<&str> = (calls.iter())
         .map(|call| call.name.as_str())
-        .filter(|name| mentions(source, name))
+        .filter(|name| mentions(source, &marked(name)))
         .collect();
 
     names
@@ -51,12 +64,14 @@ mod tests {
 
     /// A native the C still calls is defined once, however many calls it
     /// has, and one it no longer calls, or names only inside a longer
-    /// name, isn't.
+    /// name, isn't. Nor is one whose name only Croft's own C has, without
+    /// the mark a call to a native is written with.
     #[test]
     fn defines_the_natives_the_c_still_calls() {
         let calls = [call("lamp_light"), call("lamp_dim"), call("lamp_light")];
 
-        let source = "    lamp_light(&out);\n    lamp_dimmer = 1;\n";
+        let source =
+            "    croft_native__lamp_light(&out);\n    lamp_dimmer = 1;\n    lamp_dim(1);\n";
 
         assert_eq!(
             native_uses(&calls, source),

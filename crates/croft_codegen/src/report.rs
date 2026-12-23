@@ -685,6 +685,8 @@ impl<'a> Generator<'a> {
     fn through_calls(&self) -> Vec<Through> {
         (self.facts.through.iter())
             .map(|call| {
+                // Named as the finished C names them.
+                let c_name = |found: &_| self.finished_name(c_name(found));
                 let between: Vec<String> = call.via.iter().map(c_name).collect();
                 let from = c_name(&call.from);
                 let shown = format!("{} (given by {from})", between.join(" > "));

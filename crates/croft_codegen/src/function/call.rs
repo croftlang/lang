@@ -12,7 +12,7 @@ use super::map::sets_nothing;
 use super::range::{narrowed, Span};
 use super::{Into, Writer};
 use crate::names::{c_name, c_parameter, c_string, LONGEST_C_STRING};
-use crate::program::natives::NativeCall;
+use crate::program::natives::{marked, NativeCall};
 use crate::program::proven_ranges::{Knowable, CHECKED, KNOWN, PROVEN};
 use crate::types::bounds::{is_bytes, is_string, unbounded};
 use crate::types::width::{ranged_width, width_for, width_holds};
@@ -410,6 +410,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.gen.natives.borrow_mut().push(NativeCall {
             name: function.to_string(),
         });
+
+        // Marked until the C is finished, so it's never taken for one of
+        // Croft's own functions of the same name.
+        let marked = marked(function);
+        let function = marked.as_str();
 
         let want = want.cloned().unwrap_or(Type::Unit);
 

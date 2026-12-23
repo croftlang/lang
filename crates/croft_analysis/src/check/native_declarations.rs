@@ -4,14 +4,18 @@
 //! A header found by a careful scan of its text (`declared_functions`), not
 //! a C parser. A native still declared in the shape natives had before,
 //! with a `croft_unit *` or `croft_string_view`, is an error showing the
-//! plain C to write instead.
+//! plain C to write instead. An `@extern` function whose C name such a
+//! header declares too is an error, since C outside the program calls it by
+//! that name, so codegen can't give it another as it does Croft's other C
+//! names (`program/own_names.rs` in croft_codegen).
 
 use std::fs;
 
 use croft_syntax::ast::{AdapterDecl, Expr, ExprKind, Identifier};
 
 use super::Checker;
-use crate::native::{declared_functions, file_name, headers_beside, Declared};
+use crate::naming::c_name;
+use crate::native::{declared_functions, declared_names, file_name, headers_beside, Declared};
 use crate::program::Context;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
@@ -47,6 +51,68 @@ impl<'a> Checker<'a> {
                 if !faulty.contains(&key) && on_disk {
                     self.check_adapter_natives(context, adapter);
                 }
+            }
+        }
+
+        self.check_extern_names(faulty);
+    }
+
+    /// Reports each `@extern` function whose C name a header beside an
+    /// adapter's C declares too. Codegen gives its other C names another
+    /// name when they meet one the user's C declares, but C outside the
+    /// program calls an `@extern` function by its C name, so that one has
+    /// to stay as it is.
+    fn check_extern_names(&mut self, faulty: &[(String, String)]) {
+        let program = self.program;
+        let mut files = Vec::new();
+
+        for context in program.contexts.values() {
+            for adapter in &context.adapters {
+                let key = (context.name.name.clone(), adapter.name.name.clone());
+
+                if context.is_standard || faulty.contains(&key) {
+                    continue;
+                }
+
+                let named = self.facts.adapter_c.get(&key);
+                files.extend(named.into_iter().flat_map(|c| c.native.iter().cloned()));
+            }
+        }
+
+        let mut headers: Vec<(String, Vec<String>)> = Vec::new();
+
+        for header in headers_beside(&files) {
+            let name = file_name(&header.path).to_string();
+
+            if headers.iter().any(|(seen, _)| *seen == name) {
+                continue;
+            }
+
+            let text = fs::read_to_string(&header.path).unwrap_or_default();
+            headers.push((name, declared_names(&text)));
+        }
+
+        if headers.is_empty() {
+            return;
+        }
+
+        for context in program.contexts.values() {
+            let external = (context.functions.iter()).filter(|function| function.has("extern"));
+
+            for function in external {
+                let c = c_name(&context.name.name, &function.name.name);
+
+                let Some((header, _)) = (headers.iter()).find(|(_, names)| names.contains(&c))
+                else {
+                    continue;
+                };
+
+                let message = format!(
+                    "`{name}` is `@extern`, so C outside the program calls it by its C name, `{c}`, and `{header}` declares `{c}` too. Croft can't give an `@extern` function another C name, so rename `{name}` or the `{c}` in `{header}`",
+                    name = function.name.name
+                );
+
+                self.error(message, function.name.span);
             }
         }
     }

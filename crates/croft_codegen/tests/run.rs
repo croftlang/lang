@@ -9038,3 +9038,75 @@ fn asks_for_the_length_of_a_string_passed_to_native() {
 
     fs::remove_dir_all(folder).ok();
 }
+
+/// A module named like the natives it calls, whose C names would be those
+/// of its natives and of what screen.h declares: the adapters `setup`
+/// (which copies its string, so it stays a function), `clear` (written
+/// where it's called) and `frames`, the module's state `count`, its
+/// constant `WIDTH`, its enum `Speed` and that enum's `Fast`. Croft renames
+/// its own C names, so the C builds, each native gets what Croft passes
+/// it, and an adapter written where it's called leaves no function behind.
+#[test]
+fn keeps_croft_names_clear_of_the_natives() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_names");
+    let output = generate(&source, "test", "native_names");
+
+    let header = fs::read_to_string(output.join("program.h")).unwrap();
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+
+    for line in [
+        "    screen_clear(255);\n",
+        "    screen_clear(7);\n",
+        "    screen_setup(s);\n",
+        "void croft_own_screen_setup(croft_string_view p_name, croft_unit *out)\n{\n",
+        "void croft_own_screen_frames(croft_int *out)\n{\n",
+        "croft_int croft_own_screen_count = 0;\n",
+    ] {
+        assert!(program.contains(line), "{line} in:\n{program}");
+    }
+
+    for line in [
+        "#define croft_own_screen_WIDTH (256)\n",
+        "typedef croft_u8 croft_own_screen_Speed;\n",
+        "#define croft_own_screen_Speed_Fast 1\n",
+        // Native C can still leave out what the program doesn't call.
+        "#define CROFT_USES_screen_clear\n",
+    ] {
+        assert!(header.contains(line), "{line} in:\n{header}");
+    }
+
+    // `clear` is written where it's called, so its function is left out.
+    for c in [&program, &header] {
+        assert!(!c.contains("screen_clear(croft_int"), "{c}");
+        assert!(!c.contains("croft_own_screen_clear"), "{c}");
+    }
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("screen.c"), output.join("screen.c")).unwrap();
+    fs::copy(source.join("screen.h"), output.join("screen.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "screen.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "setup Sam\nclear 255\nclear 7\npolled\nframes 1 257 42 9\n1\n"
+    );
+
+    fs::remove_dir_all(output).ok();
+}

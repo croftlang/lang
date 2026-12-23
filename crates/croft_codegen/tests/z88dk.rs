@@ -851,6 +851,35 @@ fn calls_plain_c_for_each_kind_of_value_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
+/// The module named like its natives builds and runs where `int` has 16
+/// bits, with Croft's own C names renamed clear of the natives' and of
+/// what screen.h declares.
+#[test]
+fn keeps_croft_names_clear_of_the_natives_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_names");
+    let z80 = generate_for_z80(&source, "test", "native_names_z88dk");
+
+    fs::copy(source.join("screen.c"), z80.join("screen.c")).expect("the natives");
+    fs::copy(source.join("screen.h"), z80.join("screen.h")).expect("the natives");
+
+    let found = run_on_z88dk_linking(&z80, "screen.c", &[""]);
+
+    assert_eq!(
+        found,
+        vec![(
+            Some(0),
+            "setup Sam\nclear 255\nclear 7\npolled\nframes 1 257 42 9\n1".to_string()
+        )]
+    );
+
+    fs::remove_dir_all(z80).ok();
+}
+
 /// Native C that leaves out the natives the program doesn't call, by the
 /// `CROFT_USES_` defines in program.h, builds and runs where `int` has 16
 /// bits: the native it calls is built, and the one it doesn't isn't.
