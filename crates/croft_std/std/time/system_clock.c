@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <time.h>
 #include "program.h"
+#include "croft_time.h"
 
 /* Milliseconds on a steady clock, which counts forward and wraps around. */
 static unsigned long steady_milliseconds(void)
@@ -101,21 +102,20 @@ void croft_time_now(std_time_Time *out)
     out->second = local->tm_sec > 59 ? 59 : local->tm_sec;
 }
 
-void croft_time_elapsed(croft_int *out)
+long croft_time_elapsed(void)
 {
-    *out = (croft_int) (since_start() % 2147483648UL);
+    return (long) (since_start() % 2147483648UL);
 }
 
 /* Waits `milliseconds`. With a scheduler, a task gives up its turn until
    the time comes, counting from when it first made the call. Without
    one, the program sleeps, after what it printed goes out, or on machines
    without POSIX's clock, checks the clock until the time comes. */
-void croft_time_wait(croft_int milliseconds, croft_unit *out)
+void croft_time_wait(long milliseconds)
 {
 #ifdef CROFT_HAS_TASKS
     croft_ms deadline = croft_tasks_call_started() + (croft_ms) milliseconds;
 
-    (void) out;
     (void) since_start();
 
     while (!CROFT_PAST(deadline)) {
@@ -129,8 +129,6 @@ void croft_time_wait(croft_int milliseconds, croft_unit *out)
     struct timespec pause;
     unsigned long left;
 #endif
-
-    (void) out;
 
     while ((long) (since_start() - deadline) < 0) {
 #ifdef CROFT_STEADY_CLOCK

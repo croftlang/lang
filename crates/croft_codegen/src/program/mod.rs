@@ -109,6 +109,7 @@ impl<'a> Generator<'a> {
         self.inferred_values.borrow_mut().clear();
         self.static_values.borrow_mut().clear();
         self.large_copies.borrow_mut().clear();
+        self.native_errors.borrow_mut().clear();
 
         // Which functions make their result in parts depends on sizes,
         // which are settled now.
@@ -159,6 +160,14 @@ impl<'a> Generator<'a> {
             return Err(vec![broken]);
         }
 
+        let mut native_errors = self.native_errors.borrow().clone();
+
+        if !native_errors.is_empty() {
+            native_errors.sort_by_key(|error| error.span.map(|s| (s.source.0, s.line, s.column)));
+            native_errors.dedup();
+            return Err(native_errors);
+        }
+
         let (check_prototypes, checks) = self.check_functions();
         let standard_natives = self.standard_natives();
 
@@ -182,7 +191,7 @@ impl<'a> Generator<'a> {
 
         let indexes = self.index_functions(&written, &mut prototypes);
         let types = self.type_definitions();
-        let natives = self.native_prototypes();
+        let natives = self.native_types();
 
         // A program with a scheduler asks for POSIX's steady clock.
         let features = match tasks.is_empty() {
@@ -270,7 +279,7 @@ impl<'a> Generator<'a> {
 
         let header = format!(
             "{banner}#ifndef CROFT_PROGRAM_H\n#define CROFT_PROGRAM_H\n\n#include \"croft.h\"\n\n{types}{defines}\
-             {init_prototype}{prototypes}\n\n{check_prototypes}/* Native functions the adapters call. */\n{natives}\n#endif\n"
+             {init_prototype}{prototypes}\n\n{check_prototypes}{natives}\n#endif\n"
         );
 
         // Text too long for one string literal is kept in arrays before it's used.
@@ -321,6 +330,19 @@ impl<'a> Generator<'a> {
             inlined.insert_str(0, "#include <math.h>\n\n");
         }
 
+        // The headers that declare the natives, after program.h, which
+        // they may include themselves for Croft's types.
+        let native_headers = self.native_headers();
+
+        // A native's string is copied with C's own `strlen` and `memcpy`.
+        let strings = match ["strlen", "memcpy"]
+            .iter()
+            .any(|name| crate::function::mentions(&source, name))
+        {
+            true => "#include <string.h>\n",
+            false => "",
+        };
+
         // A check that fails inside a task ends only that task.
         let runtime_source = match self.has_task_slots() {
             true => runtime_source
@@ -348,7 +370,7 @@ impl<'a> Generator<'a> {
             GeneratedFile {
                 name: source_file.to_string(),
                 contents: format!(
-                    "{banner}{features}#include \"{header_file}\"\n\n{inlined}{source}"
+                    "{banner}{features}{strings}#include \"{header_file}\"\n{native_headers}\n{inlined}{source}"
                 ),
             },
         ];
@@ -387,11 +409,18 @@ impl<'a> Generator<'a> {
         adapters.sort_by_key(|adapter| adapter.file);
         adapters.dedup_by_key(|adapter| adapter.file);
 
-        adapters
-            .into_iter()
-            .map(|adapter| GeneratedFile {
-                name: adapter.file.to_string(),
-                contents: adapter.c.to_string(),
+        (adapters.into_iter())
+            .flat_map(|adapter| {
+                [
+                    GeneratedFile {
+                        name: adapter.header.to_string(),
+                        contents: adapter.h.to_string(),
+                    },
+                    GeneratedFile {
+                        name: adapter.file.to_string(),
+                        contents: adapter.c.to_string(),
+                    },
+                ]
             })
             .collect()
     }
@@ -405,20 +434,36 @@ impl<'a> Generator<'a> {
         )
     }
 
-    /// The prototype of each native function the adapters call, once each,
-    /// with a type name for each whole number it takes.
-    fn native_prototypes(&self) -> String {
-        let prototypes = natives::native_prototypes(&self.natives.borrow());
+    /// An `#include` line for each header that declares the natives: the
+    /// standard adapters' the target binds, in order of name, then the
+    /// user's, those Croft copies beside the C files of the adapters the
+    /// target takes, in the order `target_headers` gives them, each once.
+    fn native_headers(&self) -> String {
+        let mut names: Vec<String> = (self.bindings.values())
+            .filter_map(|adapter| croft_std::adapter(&adapter.context))
+            .map(|adapter| adapter.header.to_string())
+            .collect();
 
-        let mut out = match prototypes.is_empty() {
-            true => String::new(),
-            false => "/* Each whole number a native takes has a type named after the native and the argument. Its C type can change from target to target, so native C declares it by that name. */\n".to_string(),
-        };
+        names.sort();
+        names.dedup();
 
-        for prototype in prototypes {
-            out.push_str(&prototype);
-            out.push('\n');
+        for header in self.program.target_headers(&self.target) {
+            let name = header.copy_name(self.program);
+
+            if !names.contains(&name) {
+                names.push(name);
+            }
         }
+
+        (names.iter())
+            .map(|name| format!("#include \"{name}\"\n"))
+            .collect()
+    }
+
+    /// What program.h gives the standard adapters' C beyond the program's
+    /// types: the name of std.http's header maps, and the server's settings.
+    fn native_types(&self) -> String {
+        let mut out = String::new();
 
         // std.http's natives name its header maps by this one name, since
         // their C type changes with the target's `header_length`.
@@ -430,6 +475,18 @@ impl<'a> Generator<'a> {
 
             out.push_str(&format!(
                 "/* std.http's header maps, whose values the target's `header_length` sizes. */\ntypedef {headers} croft_http_headers;\n#ifdef CROFT_INDEX_{headers}\n#define CROFT_INDEX_croft_http_headers CROFT_INDEX_{headers}\n#endif\n"
+            ));
+        }
+
+        // std.stdio_files's `list` names the list of names it fills by this
+        // one name too.
+        let files = (self.bindings.values()).any(|adapter| adapter.context == "std.stdio_files");
+        let names = self.canonical(&self.list_type(self.text_type(32), 16));
+
+        if files && self.used_types.borrow().1.contains(&names) {
+            out.push_str(&format!(
+                "/* The names std.stdio_files's `list` gives back. */\ntypedef {} croft_files_names;\n",
+                self.c_type(&names)
             ));
         }
 

@@ -159,7 +159,13 @@ impl Project {
             .map(|file| self.location(file))
             .collect();
 
-        check_sources_at(&sources, &self.fallback_name, &locations)
+        let mut program = check_sources_at(&sources, &self.fallback_name, &locations)?;
+
+        program.package_names = (self.packages.iter())
+            .map(|package| (package.prefix.clone(), package.name.clone()))
+            .collect();
+
+        Ok(program)
     }
 
     /// Where `file` is: its path inside the project's folder, or inside its

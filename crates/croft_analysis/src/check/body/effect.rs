@@ -1,6 +1,6 @@
 //! Calling native code.
 
-use croft_syntax::ast::{Argument, Identifier};
+use croft_syntax::ast::{Argument, ExprKind, Identifier};
 use croft_syntax::Span;
 
 use super::{BodyChecker, BodyKind};
@@ -32,6 +32,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.native_once(function);
 
+        if let Some(wrapped @ (Type::Result(..) | Type::Option(_))) = expected {
+            let message = wrapped_result(function, arguments, wrapped);
+            self.error(message, span);
+        }
+
         expected.cloned().unwrap_or(Type::Unknown)
     }
 
@@ -62,4 +67,35 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.error(message, function.span);
     }
+}
+
+/// The error for a `native` call whose value is to be a `Result` or an
+/// `Option`, `wrapped`: C gives back a plain value, and the adapter makes
+/// the `Result` or `Option` from it. It shows the lines to write, in the
+/// call's own names.
+fn wrapped_result(function: &Identifier, arguments: &[Argument], wrapped: &Type) -> String {
+    let written: Vec<String> = (arguments.iter())
+        .map(|argument| match &argument.value.kind {
+            ExprKind::Name(name) => name.clone(),
+            _ => "...".to_string(),
+        })
+        .collect();
+
+    let call = format!("native {}({})", function.name, written.join(", "));
+
+    let (kind, inner, made) = match wrapped {
+        Type::Result(value, _) => ("Result", &**value, "Ok"),
+        Type::Option(value) => ("Option", &**value, "Some"),
+        _ => return String::new(),
+    };
+
+    let lines = match inner {
+        Type::Unit => format!("`{call}` followed by `{made}(Unit)`"),
+        inner => format!("`let value: {inner} = {call}` followed by `{made}(value)`"),
+    };
+
+    format!(
+        "`native {}` can't give back `{wrapped}`: C gives back a plain value, and the adapter's body makes the `{kind}` from it, such as {lines}",
+        function.name
+    )
 }

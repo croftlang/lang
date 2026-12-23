@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "program.h"
+#include "pipe.h"
 
 static int ends[2];
 static int opened = 0;
@@ -22,41 +23,40 @@ static void open_pipe(void)
     opened = 1;
 }
 
-void pipe_read(croft_int *out)
+/* The next byte on the pipe. Gives back 0 when it gives up its task's
+   turn to wait, and the task calls it again on a later turn. */
+long pipe_read(void)
 {
     unsigned char byte;
 
     open_pipe();
     for (;;) {
         if (read(ends[0], &byte, 1) == 1) {
-            *out = byte;
-            return;
+            return byte;
         }
         if (errno != EAGAIN && errno != EINTR) {
             croft_fail("can't read the pipe");
         }
         if (croft_tasks_wait_socket(ends[0], CROFT_WAIT_READ)) {
-            return;
+            return 0;
         }
     }
 }
 
-void pipe_write(croft_int number, croft_unit *out)
+void pipe_write(long number)
 {
     unsigned char byte = (unsigned char) number;
 
-    (void) out;
     open_pipe();
     if (write(ends[1], &byte, 1) != 1) {
         croft_fail("can't write the pipe");
     }
 }
 
-void pipe_write_later(croft_int number, croft_unit *out)
+void pipe_write_later(long number)
 {
     unsigned char byte = (unsigned char) number;
 
-    (void) out;
     open_pipe();
     if (fork() == 0) {
         sleep(1);

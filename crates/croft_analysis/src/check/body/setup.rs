@@ -26,6 +26,7 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
             self.check_hides_module_let(&parameter.name.name, parameter.name.span, "parameter");
             self.bind(&parameter.name.name, ty, false, Some(parameter.name.span));
+            self.parameters.push(parameter.name.name.clone());
             self.keep_constraints(&parameter.name.name, &parameter.constraints);
         }
     }

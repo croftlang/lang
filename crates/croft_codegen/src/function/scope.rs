@@ -66,12 +66,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let Some(function) = function else {
             self.declarations
-                .push(format!("    {c_type} {name}{array};"));
+                .push(format!("    {}{name}{array};", spaced(c_type)));
             return false;
         };
 
         self.declarations
-            .push(format!("    static {c_type} {name}{array};"));
+            .push(format!("    static {}{name}{array};", spaced(c_type)));
 
         if self.gen.settling.get() {
             return true;
@@ -307,7 +307,11 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// as it's in use, so only whether it's set, and a result's small error,
     /// are written.
     pub fn clear_unset(&mut self, place: &str, ty: &Type) {
-        match (self.gen.copied_in_parts(ty), ty) {
+        // A `let` made in the result's value already holds it, so only the
+        // rest is cleared.
+        let kept = self.kept_value.as_deref() == Some(&format!("{place}.value"));
+
+        match (self.gen.copied_in_parts(ty) || kept, ty) {
             (true, Type::Option(_)) => self.line(format!("{place}.some = 0;")),
             // Its error is small, and cleared so a failure never carries an
             // unset one around.
@@ -411,5 +415,14 @@ impl<'g, 'a> Writer<'g, 'a> {
     pub fn pop_scope(&mut self) {
         self.forget_ranges();
         self.scopes.pop();
+    }
+}
+
+/// `c_type` as a declaration writes it before a name: with a space after
+/// it, unless it's a pointer, whose `*` sits against the name.
+fn spaced(c_type: &str) -> String {
+    match c_type.ends_with('*') {
+        true => c_type.to_string(),
+        false => format!("{c_type} "),
     }
 }

@@ -1,0 +1,12 @@
+// croftlang/lang#445: an adapter whose `String` result has a `Length` of
+// its own, filled by a native, wrote C that didn't build. C gives back a
+// `const char *` now, copied into the result up to its `Length`.
+import { print } from std.console
+
+@export
+@port
+fn name(): String & Length(0, 16)
+
+fn main() {
+  print(name())
+}

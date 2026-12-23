@@ -762,6 +762,7 @@ fn gives_natives_narrow_numbers_where_int_has_16_bits() {
     let z80 = generate_for_z80(&source, "test", "narrow_natives_z88dk");
 
     fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+    fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
 
     let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
 
@@ -789,6 +790,7 @@ fn names_natives_types_on_each_target_where_int_has_16_bits() {
         let z80 = generate_for_z80(&source, target, "native_target_ranges_z88dk");
 
         fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+        fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
 
         let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
 
@@ -811,6 +813,7 @@ fn gives_natives_plain_enums_where_int_has_16_bits() {
     let z80 = generate_for_z80(&source, "test", "native_enums_z88dk");
 
     fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+    fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
 
     let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
 
@@ -833,6 +836,7 @@ fn defines_the_natives_the_program_calls_where_int_has_16_bits() {
     let z80 = generate_for_z80(&source, "test", "native_uses_z88dk");
 
     fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+    fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
 
     let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
 

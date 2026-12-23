@@ -1,8 +1,7 @@
 // An adapter giving native C a whole number whose `Range` reads a
-// constant that the `narrow` target sets. Its C type follows the target,
-// a `croft_ranged_i16` up to 304 and a `croft_ranged_u8` up to 240, so
-// natives.c names it by the type program.h declares for it, and the same
-// C builds for both targets.
+// constant that the `narrow` target sets. Croft keeps it in a different
+// C type on each target, and C converts it to the `int` natives.h
+// declares, so the same C builds for both targets.
 module screens
 
 import { print } from std.console

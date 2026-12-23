@@ -37,6 +37,19 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// each item of `List<String & Length(0, 8)>`, each key or value of
     /// a map, an option's value or a result's success, however deep.
     pub fn check_contents(&mut self, value: &str, ty: &Type, written: &TypeExpr, what: &str) {
+        self.check_contents_of(value, ty, written, what, false);
+    }
+
+    /// `check_contents`, leaving out, when `native` is set, a `Length` the
+    /// C type a native wrote can't break.
+    pub fn check_contents_of(
+        &mut self,
+        value: &str,
+        ty: &Type,
+        written: &TypeExpr,
+        what: &str,
+        native: bool,
+    ) {
         let contents: Vec<(&str, &str, Type)> = match ty {
             Type::List(item) | Type::SizedList(item, _) | Type::Set(item) => {
                 vec![("items", "each item", (**item).clone())]
@@ -51,7 +64,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         for ((part, named, inner), argument) in contents.into_iter().zip(&written.arguments) {
-            if !has_constraint(argument) {
+            let checked: Vec<&ConstraintUse> = (argument.constraints.iter())
+                .filter(|constraint| !(native && self.type_keeps(&inner, constraint)))
+                .collect();
+
+            if checked.is_empty() && !has_contents_constraint(argument) {
                 continue;
             }
 
@@ -75,12 +92,42 @@ impl<'g, 'a> Writer<'g, 'a> {
             // `Holds: names: each value must satisfy Range(0, 5)`.
             let what = format!("{what}: {named}");
 
-            for constraint in &argument.constraints {
+            for constraint in checked {
                 self.check_constraint(&inner_value, &inner, constraint, &what);
             }
 
-            self.check_contents(&inner_value, &inner, argument, &what);
+            self.check_contents_of(&inner_value, &inner, argument, &what, native);
             self.close();
+        }
+    }
+
+    /// Whether `constraint` is the built-in `Length` from 0, or less, to at
+    /// least the most a value of `ty` holds, which no value of `ty` breaks.
+    pub(super) fn type_keeps(&self, ty: &Type, constraint: &ConstraintUse) -> bool {
+        let declared = (self
+            .gen
+            .model
+            .resolve(&self.context, None, &constraint.name))
+        .is_some_and(|found| found.kind == SymbolKind::Constraint);
+
+        if constraint.each
+            || constraint.error.is_some()
+            || declared
+            || constraint.name.text() != "Length"
+        {
+            return false;
+        }
+
+        let [low, high] = constraint.arguments.as_slice() else {
+            return false;
+        };
+
+        let known =
+            |value: &Expr| evaluate(self.gen.program, &self.gen.model, &self.context, value);
+
+        match (known(low), known(high), self.most_held(ty)) {
+            (Some(low), Some(high), Some(most)) => low <= 0 && most <= high,
+            _ => false,
         }
     }
 

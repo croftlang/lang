@@ -1859,7 +1859,10 @@ fn run() {
 
 @io\nfn tell() { print(\"x\") }
 module quiet_say\n\nimport { trim } from std.text
-import { Spot } from probe\n\n@adapter(probe.write)\nfn write(text: String & Length(0, 40)) { native quiet_write(text) }\n\n@adapter(probe.go)\nfn go(direction: Int & Range(0, 3), at: Spot): Int { native quiet_go(direction, at) }\n\n@adapter(probe.take)\nfn take(most: Int & Range(1, 100)): Bytes & Length(0, most) { native quiet_take(most) }\n";
+import { Spot } from probe\n\n@adapter(probe.write, native: \"quiet.c\")\nfn write(text: String & Length(0, 40)) { native quiet_write(text) }\n\n@adapter(probe.go, native: \"quiet.c\")\nfn go(direction: Int & Range(0, 3), at: Spot): Int { native quiet_go(direction, at) }\n\n@adapter(probe.take, native: \"quiet.c\")\nfn take(most: Int & Range(1, 100)): Bytes & Length(0, most) { native quiet_take(most) }\n";
+
+/// The header declaring the natives `KINDS`'s adapters call.
+const QUIET_H: &str = "void quiet_write(const char *text);\nlong quiet_go(int direction, const probe_Spot *at);\nlong quiet_take(long most, unsigned char *out, long room);\n";
 
 /// The hover for `word` in `KINDS`, on the first line containing `line`.
 fn kinds_hover(name: &str, line: &str, word: &str) -> String {
@@ -1867,6 +1870,8 @@ fn kinds_hover(name: &str, line: &str, word: &str) -> String {
     let files = [
         ("kinds.croft", kinds),
         ("quiet_say.croft", adapters),
+        ("quiet.c", "/* C */\n"),
+        ("quiet.h", QUIET_H),
         ("croft.toml", TWO_TARGETS),
     ];
     let (session, folder) = scratch(name, &files);

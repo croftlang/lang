@@ -1,8 +1,6 @@
-// An adapter giving whole numbers to native C. A number with a `Range`
-// that fits 8 or 16 bits is given in the `croft_ranged_*` type that holds
-// it, and any other number in a `croft_int`. natives.c declares each
-// native with the types program.h gives it, so where `int` has 16 bits a
-// wrong one doesn't build.
+// An adapter giving whole numbers to native C, which natives.h declares
+// in plain C types as narrow as each `Range` allows. C converts each
+// number Croft passes to the type the header gives it.
 module cranes
 
 import { print } from std.console

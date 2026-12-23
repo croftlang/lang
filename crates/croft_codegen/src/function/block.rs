@@ -9,6 +9,7 @@ use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind, Statement, Type
 use super::range::{narrowed, Span};
 use super::{has_contents_constraint, usage, Returns, Writer};
 use crate::names::{c_local, c_name};
+use crate::types::bounds::is_bytes;
 use crate::types::width::{width_for, width_holds};
 
 impl<'g, 'a> Writer<'g, 'a> {
@@ -117,11 +118,35 @@ impl<'g, 'a> Writer<'g, 'a> {
                         }
                     };
 
+                    // One whose `Length` names the parameter the function's
+                    // own result `Length` names is kept in the result's room.
+                    let room = self.result_room(constraints, &ty);
+                    let ty = room.clone().unwrap_or(ty);
+
                     // Its constraints' arguments are worked out once, here,
                     // and each later check reads them as they were.
-                    let held_arguments = (constraints.iter())
+                    let held_arguments: Vec<Vec<Option<String>>> = (constraints.iter())
                         .map(|constraint| self.hold_arguments(&ty, constraint))
                         .collect();
+
+                    // A native writing those `Bytes` is given no more room
+                    // than the `Length` allows, so its count keeps to it.
+                    self.bytes_room = room
+                        .as_ref()
+                        .filter(|_| matches!(value.kind, ExprKind::Native(..)) && is_bytes(&ty))
+                        .and_then(|_| length_from_zero(constraints))
+                        .and_then(|index| held_arguments[index].get(1).cloned().flatten());
+
+                    if self.bytes_room.is_some() {
+                        self.room_kept.insert(name.name.clone());
+                    }
+
+                    // What a native writes is held in the C type it's given,
+                    // which can't hold more than that type's room.
+                    match matches!(value.kind, ExprKind::Native(..)) {
+                        true => self.native_lets.insert(name.name.clone()),
+                        false => self.native_lets.remove(&name.name),
+                    };
 
                     self.let_arguments.insert(name.name.clone(), held_arguments);
                     held = self.hold_still(value);
@@ -240,11 +265,22 @@ impl<'g, 'a> Writer<'g, 'a> {
                         continue;
                     }
 
+                    // One given back only as the result's value is made in
+                    // the result itself.
+                    let in_result = (!set_later)
+                        .then(|| {
+                            self.kept_in_result(is_body, &name.name, &ty, &statements[index + 1..])
+                        })
+                        .flatten();
+
                     let (c, ty) = if set_later {
                         // Kept in its inferred size, the widest value `set`
                         // gives it, or in what its `Length` gives it.
                         let rest = &statements[index + 1..];
-                        let ty = self.set_let_type(name, value, rest, &ty, constraints);
+                        let ty = match &room {
+                            Some(room) => room.clone(),
+                            None => self.set_let_type(name, value, rest, &ty, constraints),
+                        };
 
                         // The `let` the body gives back is made straight in
                         // the function's result, when it has its C type.
@@ -276,7 +312,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     } else {
                         // One whose written type sizes what it holds is made
                         // in that type, as a field is.
-                        if written.is_some() {
+                        if let Some(place) = in_result.clone() {
+                            // Given back only as the result's value, it's
+                            // made there and never copied.
+                            self.value_into(&place, value, &ty);
+                            self.kept_value = Some(place.clone());
+                            (place, ty.clone())
+                        } else if written.is_some() || room.is_some() {
                             (self.value(value, &ty), ty.clone())
                         } else {
                             let (c, bounded) = self.eval(value, Some(&ty));
@@ -291,7 +333,8 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // A temporary made just now for this value becomes the
                     // name itself, rather than being copied into another, and
                     // a large value that stays as it is shares its place.
-                    let fresh = self.handed_since(handed, &c)
+                    let fresh = in_result.is_some()
+                        || self.handed_since(handed, &c)
                         || (!set_later && self.shares_place(value, &c, &ty));
 
                     let held = match fresh {
@@ -562,7 +605,13 @@ impl<'g, 'a> Writer<'g, 'a> {
                     .is_some_and(|range| given.is_inside(range))
             });
 
-            if holds {
+            // A native's room kept it to its `Length` already, or the C
+            // type a native wrote it in can't hold more.
+            let kept = (self.room_kept.contains(name)
+                && length_from_zero(&constraints) == Some(index))
+                || (self.native_lets.contains(name) && self.type_keeps(&ty, constraint));
+
+            if holds || kept {
                 continue;
             }
 
@@ -576,7 +625,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         if let Some(written) = self.let_types.get(name).cloned() {
-            self.check_contents(&value, &ty, &written, &what);
+            let native = self.native_lets.contains(name);
+            self.check_contents_of(&value, &ty, &written, &what, native);
         }
     }
 
@@ -864,4 +914,15 @@ fn statement_span(statement: &Statement) -> croft_syntax::Span {
         Statement::Let { name, .. } | Statement::Set(name, _) => name.span,
         Statement::Expr(value) => value.span,
     }
+}
+
+/// Where `constraints` has a `Length` from 0, such as `Length(0, most)`,
+/// the place of that `Length` among them.
+fn length_from_zero(constraints: &[ConstraintUse]) -> Option<usize> {
+    constraints.iter().position(|constraint| {
+        !constraint.each
+            && constraint.name.text() == "Length"
+            && constraint.arguments.len() == 2
+            && matches!(constraint.arguments[0].kind, ExprKind::Int(0))
+    })
 }

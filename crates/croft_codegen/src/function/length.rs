@@ -9,8 +9,9 @@ use croft_analysis::Type;
 use croft_syntax::ast::ConstraintUse;
 
 use super::{Returns, Writer};
-use crate::types::bounds::{is_bytes, unbounded};
+use crate::types::bounds::{is_bytes, is_string, unbounded};
 use crate::types::constant::evaluate;
+use crate::Generator;
 
 /// The `Length` of the place whose value is being written: a list, set or
 /// map of its type that is full when it grows has more items than it allows.
@@ -47,6 +48,31 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         self.target_length(&place, constraints, ty)
+    }
+
+    /// The room the function's own result keeps for a `let` of type `ty`
+    /// whose `Length` names the parameter that result's `Length` names, as
+    /// `let data: Bytes & Length(0, most)` does in an adapter giving back
+    /// `Result<Bytes, FileError> & Length(0, most)`: the most any call asks
+    /// for. Any other `let` has none.
+    pub(super) fn result_room(&self, constraints: &[ConstraintUse], ty: &Type) -> Option<Type> {
+        let named = Generator::length_names(constraints)?;
+
+        if self.result_length.as_deref() != Some(named) {
+            return None;
+        }
+
+        let Returns::Value(result) = &self.returns else {
+            return None;
+        };
+
+        let room = match result {
+            Type::Result(value, _) => value.as_ref(),
+            Type::Option(value) => value.as_ref(),
+            other => other,
+        };
+
+        (unbounded(room) == unbounded(ty) && (is_bytes(ty) || is_string(ty))).then(|| room.clone())
     }
 
     /// The `Length` of what `name = ...` changes: a `let mut` name.

@@ -49,7 +49,14 @@ impl<'a> Checker<'a> {
             for ((name, span), (_, ty)) in names.zip(parameters.iter().cloned()) {
                 body.check_hides_module_let(&name, span, "parameter");
                 body.bind(&name, ty, false, Some(span));
+                body.parameters.push(name);
             }
+
+            // A `let` may keep its `Length` from the parameter the result's
+            // `Length` names, in the result's room.
+            body.result_length = super::let_constraints::length_name(&operation.return_constraints)
+                .filter(|named| body.parameters.iter().any(|p| p == named))
+                .map(str::to_string);
 
             // The constraints an adapter writes read names as its body
             // does. Its result's may read its parameters, as its port's do.

@@ -44,6 +44,8 @@ pub struct Generator<'a> {
     pub(crate) hashes: RefCell<(Vec<Type>, HashSet<Type>)>,
     /// Whether each function asked about may write its result in parts.
     pub(crate) made_in_parts: RefCell<HashMap<Resolved, bool>>,
+    /// Whether each function writes all of its result, worked out once.
+    pub(crate) fills_result: RefCell<HashMap<Resolved, bool>>,
     /// Types `debug` writes with a function of their own, and those
     /// functions' names.
     pub(crate) debugged: RefCell<(Vec<Type>, HashSet<String>)>,
@@ -149,6 +151,9 @@ pub struct Generator<'a> {
     /// error at the line that asks for it: a copy that large needs as
     /// much room again, which nothing in the source shows.
     pub(crate) large_copies: RefCell<Vec<TargetError>>,
+    /// Each string passed to a native whose most length isn't known, so
+    /// it can't be copied into a C string.
+    pub(crate) native_errors: RefCell<Vec<TargetError>>,
     /// Whether writing notes each value given to a field and what each
     /// function's body gives back, for size hints.
     pub(crate) observing: Cell<bool>,
@@ -247,6 +252,7 @@ impl<'a> Generator<'a> {
             copies: RefCell::default(),
             hashes: RefCell::default(),
             made_in_parts: RefCell::default(),
+            fills_result: RefCell::default(),
             debugged: RefCell::default(),
             sorts: RefCell::default(),
             checks: RefCell::default(),
@@ -281,6 +287,7 @@ impl<'a> Generator<'a> {
             inferred_values: RefCell::default(),
             static_values: RefCell::default(),
             large_copies: RefCell::default(),
+            native_errors: RefCell::default(),
             observing: Cell::default(),
             observed: RefCell::default(),
         };

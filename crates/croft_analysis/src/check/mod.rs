@@ -29,6 +29,7 @@ mod manifest;
 mod model;
 mod model_types;
 mod names;
+mod native_declarations;
 mod numbers;
 mod operations;
 mod ports;

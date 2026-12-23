@@ -19,6 +19,7 @@ use croft_analysis::Type;
 use croft_syntax::ast::{Expr, ExprKind, Statement};
 
 use crate::function::usage;
+use crate::function::usage::any_expr;
 use crate::Generator;
 
 impl Generator<'_> {
@@ -40,6 +41,70 @@ impl Generator<'_> {
 
         (self.made_in_parts.borrow_mut()).insert(function.clone(), made);
         made
+    }
+
+    /// Whether `function`, giving back `result`, an option or a result
+    /// small enough to be cleared whole, writes all of it on every way out:
+    /// each value it gives back is made there as `Ok`, `Err`, `Some` or
+    /// `None`, which is made whole, or a call to a function that does the same. A `?` writes
+    /// only a failure and its error, a `let` kept in the result's value is
+    /// written apart, and a loop may give back from inside, so a function
+    /// with any of them doesn't count.
+    pub fn fills_result(&self, function: &Resolved, result: &Type) -> bool {
+        if !matches!(result, Type::Option(_) | Type::Result(..)) || self.copied_in_parts(result) {
+            return false;
+        }
+
+        if let Some(known) = self.fills_result.borrow().get(function) {
+            return *known;
+        }
+
+        // Functions don't call themselves, but a guess is kept while the
+        // body is walked, so a walk always ends.
+        (self.fills_result.borrow_mut()).insert(function.clone(), false);
+
+        let fills = (self.function_decl(function)).is_some_and(|decl| {
+            decl.body.as_ref().is_some_and(|body| {
+                Generator::length_names(&decl.return_constraints).is_none()
+                    && !any_expr(body, &mut |value| {
+                        matches!(value.kind, ExprKind::Try(_) | ExprKind::Loop(..))
+                    })
+                    && self.gives_whole(body, result)
+            })
+        });
+
+        (self.fills_result.borrow_mut()).insert(function.clone(), fills);
+        fills
+    }
+
+    /// Whether `value`, a value a function gives back as `result`, is made
+    /// whole wherever it's given back.
+    fn gives_whole(&self, value: &Expr, result: &Type) -> bool {
+        let made = |meaning: Option<&Meaning>| matches!(meaning, Some(Meaning::Builtin(name)) if ["Ok", "Err", "Some", "None"].contains(&name.as_str()));
+
+        match &value.kind {
+            ExprKind::Name(_) => made(self.facts.meaning(value.id)),
+            ExprKind::Call(..) => match self.facts.meaning(value.id) {
+                Some(Meaning::Declared(found)) => self.fills_result(found, result),
+                meaning => made(meaning),
+            },
+            ExprKind::If(_, block) => self.gives_whole(block, result),
+            ExprKind::Match(_, arms) => arms.iter().all(|arm| self.gives_whole(&arm.value, result)),
+            ExprKind::Block(statements) => {
+                let guards = statements.iter().all(|statement| match statement {
+                    // A guard gives back its block's value.
+                    Statement::Expr(Expr {
+                        kind: ExprKind::If(_, block),
+                        ..
+                    }) => self.gives_whole(block, result),
+                    _ => true,
+                });
+
+                guards
+                    && matches!(statements.last(), Some(Statement::Expr(last)) if self.gives_whole(last, result))
+            }
+            _ => false,
+        }
     }
 
     /// Whether `value`, the value a function gives back, can be a record

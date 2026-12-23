@@ -8,7 +8,7 @@ use std::fs;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 
-use support::{compile, generate, has_c_compiler, run_program, run_program_at};
+use support::{check_program_for, compile, generate, has_c_compiler, run_program, run_program_at};
 
 #[test]
 fn runs_values_enums_lists_and_strings() {
@@ -84,6 +84,17 @@ fn reads_and_writes_files() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/files");
     let output = generate(&source, "test", "files");
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+
+    for line in [
+        // `exists` is written where it's called, and its path is worked
+        // out once for both its characters and its length.
+        "    v = croft_string_view_from(\"notes.txt\", 9);\n    t_17 = (croft_files_exists((const unsigned char *) v.text, ((int) v.length)) != 0);\n",
+        // `done` writes all of its result, so it isn't cleared first.
+        "    t = croft_files_write((const unsigned char *) p_path.text, ((int) p_path.length), p_data.items, ((int) p_data.length));\n    std_stdio_files_done(t, &(*out));\n}\n",
+    ] {
+        assert!(program.contains(line), "{line} in:\n{program}");
+    }
 
     let built = compile(
         &output,
@@ -405,6 +416,11 @@ fn makes_folders_and_copies_files() {
 
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/copies");
     let output = generate(&source, "test", "copies");
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+
+    // The names `list` gets from C are in a list that can't hold more than
+    // their `Length`s, so they aren't checked against them.
+    assert!(!program.contains("let names"), "{program}");
 
     let built = compile(
         &output,
@@ -2614,6 +2630,11 @@ fn runs_the_snake_fixture() {
         output.join("terminal.c"),
     )
     .unwrap();
+    fs::copy(
+        fixture.join("platform/terminal.h"),
+        output.join("terminal.h"),
+    )
+    .unwrap();
 
     let built = compile(
         &output,
@@ -2670,6 +2691,11 @@ fn compiles_the_snake_fixture_for_every_target() {
         fs::copy(
             fixture.join("platform/terminal.c"),
             output.join("terminal.c"),
+        )
+        .unwrap();
+        fs::copy(
+            fixture.join("platform/terminal.h"),
+            output.join("terminal.h"),
         )
         .unwrap();
 
@@ -8009,15 +8035,30 @@ fn gives_natives_narrow_numbers() {
     let output = generate(&source, "test", "narrow_natives");
 
     let header = fs::read_to_string(output.join("program.h")).unwrap();
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
 
-    for prototype in [
-        "typedef croft_int crane_count_argument_1;\nvoid crane_count(crane_count_argument_1, croft_int *);",
-        "typedef croft_ranged_u8 crane_lift_bay;\ntypedef croft_ranged_i8 crane_lift_tier;\ntypedef croft_ranged_i16 crane_lift_argument_3;\ntypedef croft_ranged_u16 crane_lift_length;\n",
-        "typedef croft_ranged_i16 crane_mark_argument_1;\nvoid crane_mark(crane_mark_argument_1, croft_int *);",
-        "typedef croft_int crane_note_seal;\ntypedef croft_int crane_note_distance;\ntypedef croft_int crane_note_argument_3;\ntypedef croft_int crane_note_argument_4;\n",
-        "typedef croft_ranged_u8 crane_row_row;\ntypedef croft_ranged_u8 crane_row_rows;\nvoid crane_row(crane_row_row, crane_row_rows, croft_int *);",
+    // natives.h declares each native in its own C types, so program.h
+    // names none of them, and C converts what Croft passes.
+    for name in [
+        "crane_lift(",
+        "crane_mark(",
+        "crane_count(",
+        "crane_note(",
+        "crane_row(",
     ] {
-        assert!(header.contains(prototype), "{prototype} in:\n{header}");
+        assert!(
+            !header.contains(&format!(" {name}")),
+            "{name} in:\n{header}"
+        );
+    }
+
+    for line in [
+        "    (*out) = crane_lift(p_bay, p_tier, t, p_length);\n",
+        "    t_5 = crane_mark(-4);\n",
+        "    t_11 = crane_count(7);\n",
+        "        t = crane_row(v_row, v_rows);\n",
+    ] {
+        assert!(program.contains(line), "{line} in:\n{program}");
     }
 
     if !has_c_compiler() {
@@ -8025,6 +8066,8 @@ fn gives_natives_narrow_numbers() {
     }
 
     fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
 
     let built = compile(
         &output,
@@ -8064,19 +8107,15 @@ fn names_the_types_of_natives_whole_numbers() {
     for (target, x) in [("test", "croft_ranged_i16"), ("narrow", "croft_ranged_u8")] {
         let output = generate(&source, target, "native_target_ranges");
         let header = fs::read_to_string(output.join("program.h")).unwrap();
+        let program = fs::read_to_string(output.join("program.c")).unwrap();
 
-        for line in [
-            format!("typedef {x} screen_draw_x;"),
-            "typedef croft_ranged_u8 screen_draw_y;".to_string(),
-            "void screen_draw(screen_draw_x, screen_draw_y, croft_int *);".to_string(),
-            format!("typedef {x} screen_mark_x;"),
-            "typedef croft_int screen_mark_argument_2;".to_string(),
-            "typedef croft_int screen_mark_argument_3;".to_string(),
-            "void screen_mark(screen_mark_x, screen_mark_argument_2, screen_mark_argument_3, croft_int *);"
-                .to_string(),
-        ] {
-            assert!(header.contains(&line), "{target}: {line} in:\n{header}");
-        }
+        // One natives.h serves both targets: program.h declares no native,
+        // and the adapter takes `x` in the type its target's `Range` needs.
+        assert!(!header.contains(" screen_draw("), "{target}: {header}");
+        assert!(!header.contains(" screen_mark("), "{target}: {header}");
+
+        let mark = format!("void native_screen_mark({x} p_x, croft_int *out)");
+        assert!(program.contains(&mark), "{target}: {mark} in:\n{program}");
 
         fs::remove_dir_all(output).ok();
     }
@@ -8089,6 +8128,8 @@ fn names_the_types_of_natives_whole_numbers() {
         let output = generate(&source, target, "native_target_ranges_built");
 
         fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+
+        fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
 
         let built = compile(
             &output,
@@ -8125,14 +8166,23 @@ fn gives_natives_plain_enums_as_numbers() {
 
     let header = fs::read_to_string(output.join("program.h")).unwrap();
 
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+
     for line in [
         "typedef croft_u8 signals_Light;",
         "#define signals_Light_Off 0",
         "#define signals_Light_Green 3",
-        "void lamp_last(signals_Light *);",
-        "void lamp_show(signals_Light, const signals_Flash *, croft_int *);",
     ] {
         assert!(header.contains(line), "{line} in:\n{header}");
+    }
+
+    // A plain enum goes as its number and comes back as one, cast to its
+    // type, and an enum with fields goes by pointer.
+    for line in [
+        "    t_7 = lamp_show(signals_Light_Green, &t_6);\n",
+        "    t_11 = (signals_Light) lamp_last();\n",
+    ] {
+        assert!(program.contains(line), "{line} in:\n{program}");
     }
 
     if !has_c_compiler() {
@@ -8140,6 +8190,8 @@ fn gives_natives_plain_enums_as_numbers() {
     }
 
     fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
 
     let built = compile(
         &output,
@@ -8171,22 +8223,34 @@ fn defines_the_natives_the_program_calls() {
     let output = generate(&source, "test", "native_uses");
 
     let header = fs::read_to_string(output.join("program.h")).unwrap();
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
 
-    for line in [
-        "void lamp_light(lamp_light_level, croft_int *);",
-        "void lamp_dim(lamp_dim_level, croft_int *);",
-        "#define CROFT_USES_lamp_light\n",
-    ] {
-        assert!(header.contains(line), "{line} in:\n{header}");
-    }
-
+    // natives.h declares both; program.h only says which the program calls.
+    assert!(
+        header.contains("#define CROFT_USES_lamp_light\n"),
+        "{header}"
+    );
     assert!(!header.contains("CROFT_USES_lamp_dim"), "{header}");
+    assert!(!header.contains(" lamp_light("), "{header}");
+    assert!(
+        program.starts_with(
+            "/* Generated by Croft for target `test`. Do not edit. */\n#include \"program.h\"\n#include \"natives.h\"\n"
+        ),
+        "{program}"
+    );
+
+    // An adapter that only calls a native with plain values is written
+    // where its port is called.
+    assert!(program.contains("    t = lamp_light(7);\n"), "{program}");
+    assert!(!program.contains("native_lamp_light("), "{program}");
 
     if !has_c_compiler() {
         return;
     }
 
     fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
 
     let built = compile(
         &output,
@@ -8778,6 +8842,7 @@ fn fills_ports_through_a_wildcard_and_a_line_of_their_own() {
             "croft.h",
             "croft_runtime.c",
             "croft_time.c",
+            "croft_time.h",
             "program.c",
             "program.h"
         ]
@@ -8810,5 +8875,38 @@ fn fills_ports_through_a_wildcard_and_a_line_of_their_own() {
     );
     assert!(ran.status.success());
 
+    fs::remove_dir_all(output).ok();
+}
+
+/// croftlang/lang#445: an adapter whose `String` result has a `Length` of
+/// its own, filled by a native, builds and gives back what C gave it.
+#[test]
+fn copies_a_native_string_into_a_result_with_its_own_length() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_string_result");
+    let output = generate(&source, "desktop", "native_string_result");
+
+    fs::copy(source.join("platform/names.c"), output.join("names.c")).unwrap();
+    fs::copy(source.join("platform/names.h"), output.join("names.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "names.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "Sam\n");
     fs::remove_dir_all(output).ok();
 }

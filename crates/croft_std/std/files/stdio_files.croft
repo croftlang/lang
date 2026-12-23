@@ -21,46 +21,126 @@
 // one, fail with `Unreadable` for it, and `write` leaves it as it was.
 module stdio_files
 
-import { File, FileError } from std.files
+import { to_bytes } from std.text
+import { File, FileError, NoRoom, NotFound, Unreadable } from std.files
+
+// The error a native's number stands for, as croft_files.h numbers them.
+fn failure(code: Int): FileError {
+  match code {
+    1 -> NotFound
+    2 -> NoRoom
+    _ -> Unreadable
+  }
+}
+
+// What a native that gives back how it went says: 0 when it worked.
+fn done(code: Int): Result<Unit, FileError> {
+  if code != 0 {
+    Err(failure(code))
+  }
+
+  Ok(Unit)
+}
 
 @adapter(std.files.read)
-fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most) { native croft_files_read(path, most) }
+fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most) {
+  let data: Bytes & Length(0, most) = native croft_files_read(path.to_bytes(), path.length())
+  let code: Int = native croft_files_failure()
+
+  match code {
+    0 -> Ok(data)
+    _ -> Err(failure(code))
+  }
+}
 
 @adapter(std.files.read_part)
-fn read_part(path: String, offset: Int & Range(0, 2147483647), length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length) { native croft_files_read_part(path, offset, length) }
+fn read_part(path: String, offset: Int & Range(0, 2147483647), length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length) {
+  let data: Bytes & Length(0, length) = native croft_files_read_part(path.to_bytes(), path.length(), offset)
+  let code: Int = native croft_files_failure()
+
+  match code {
+    0 -> Ok(data)
+    _ -> Err(failure(code))
+  }
+}
 
 @adapter(std.files.size)
-fn size(path: String): Result<Int, FileError> { native croft_files_size(path) }
+fn size(path: String): Result<Int, FileError> {
+  let size: Int = native croft_files_size(path.to_bytes(), path.length())
+
+  if size < 0 {
+    Err(failure(native croft_files_failure()))
+  }
+
+  Ok(size)
+}
 
 @adapter(std.files.write)
-fn write(path: String, data: Bytes): Result<Unit, FileError> { native croft_files_write(path, data) }
+fn write(path: String, data: Bytes): Result<Unit, FileError> {
+  done(native croft_files_write(path.to_bytes(), path.length(), data, data.length()))
+}
 
 @adapter(std.files.append)
-fn append(path: String, data: Bytes): Result<Unit, FileError> { native croft_files_append(path, data) }
+fn append(path: String, data: Bytes): Result<Unit, FileError> {
+  done(native croft_files_append(path.to_bytes(), path.length(), data, data.length()))
+}
 
 @adapter(std.files.exists)
-fn exists(path: String): Bool { native croft_files_exists(path) }
+fn exists(path: String): Bool { native croft_files_exists(path.to_bytes(), path.length()) }
 
 @adapter(std.files.remove)
-fn remove(path: String): Result<Unit, FileError> { native croft_files_remove(path) }
+fn remove(path: String): Result<Unit, FileError> {
+  done(native croft_files_remove(path.to_bytes(), path.length()))
+}
 
 @adapter(std.files.list)
-fn list(folder: String): Result<List<String & Length(0, 32)> & Length(0, 16), FileError> { native croft_files_list(folder) }
+fn list(folder: String): Result<List<String & Length(0, 32)> & Length(0, 16), FileError> {
+  let names: List<String & Length(0, 32)> & Length(0, 16) = native croft_files_list(folder.to_bytes(), folder.length())
+  let code: Int = native croft_files_failure()
+
+  if code != 0 {
+    Err(failure(code))
+  }
+
+  Ok(names)
+}
 
 @adapter(std.files.make_folder)
-fn make_folder(path: String): Result<Unit, FileError> { native croft_files_make_folder(path) }
+fn make_folder(path: String): Result<Unit, FileError> {
+  done(native croft_files_make_folder(path.to_bytes(), path.length()))
+}
 
 @adapter(std.files.copy)
-fn copy(from: String, to: String): Result<Unit, FileError> { native croft_files_copy(from, to) }
+fn copy(from: String, to: String): Result<Unit, FileError> {
+  done(native croft_files_copy(from.to_bytes(), from.length(), to.to_bytes(), to.length()))
+}
 
 @adapter(std.files.rename)
-fn rename(from: String, to: String): Result<Unit, FileError> { native croft_files_rename(from, to) }
+fn rename(from: String, to: String): Result<Unit, FileError> {
+  done(native croft_files_rename(from.to_bytes(), from.length(), to.to_bytes(), to.length()))
+}
 
 @adapter(std.files.open)
-fn open(path: String): Result<File, FileError> { native croft_files_open(path) }
+fn open(path: String): Result<File, FileError> {
+  let id: Int = native croft_files_open(path.to_bytes(), path.length())
+
+  if id < 0 {
+    Err(failure(native croft_files_failure()))
+  }
+
+  Ok(File { id: id })
+}
 
 @adapter(std.files.read_from)
-fn read_from(file: File, length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length) { native croft_files_read_from(file, length) }
+fn read_from(file: File, length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length) {
+  let data: Bytes & Length(0, length) = native croft_files_read_from(file)
+  let code: Int = native croft_files_failure()
+
+  match code {
+    0 -> Ok(data)
+    _ -> Err(failure(code))
+  }
+}
 
 @adapter(std.files.close)
 fn close(file: File): Unit { native croft_files_close(file) }

@@ -126,15 +126,18 @@ module native_keyboard
 fn pressed(): Int { native read_key() }
 ";
 
+/// The header declaring `native_keyboard`'s native function.
+const KEYS_H: &str = "long read_key(void);\n";
+
 /// The native function for `native_keyboard`, with an unused variable so that
 /// `-Wall` warns about it.
 const KEYS_C: &str = "\
-#include \"program.h\"
+#include \"keys.h\"
 
-void read_key(croft_int *out)
+long read_key(void)
 {
     int unused;
-    *out = 7;
+    return 7;
 }
 ";
 
@@ -142,12 +145,12 @@ void read_key(croft_int *out)
 /// `SIGSEGV` once it has read the key.
 const CRASHING_KEYS_C: &str = "\
 #include <signal.h>
-#include \"program.h\"
+#include \"keys.h\"
 
-void read_key(croft_int *out)
+long read_key(void)
 {
-    *out = 7;
     raise(SIGSEGV);
+    return 7;
 }
 ";
 
@@ -363,6 +366,7 @@ fn builds_optimised_with_warnings_as_errors_except_in_native_c() {
     let folder = project_with("native", NATIVE_KEYBOARD, Some(NATIVE_MANIFEST));
     fs::write(folder.join("native_keyboard.croft"), NATIVE_ADAPTER).unwrap();
     fs::write(folder.join("keys.c"), KEYS_C).unwrap();
+    fs::write(folder.join("keys.h"), KEYS_H).unwrap();
 
     // A compiler that writes each command it is given to a log, then runs `cc`.
     let log = folder.join("commands.log");
@@ -471,6 +475,7 @@ fn says_which_signal_stopped_the_program() {
     let folder = project_with("signal", NATIVE_KEYBOARD, Some(NATIVE_MANIFEST));
     fs::write(folder.join("native_keyboard.croft"), NATIVE_ADAPTER).unwrap();
     fs::write(folder.join("keys.c"), CRASHING_KEYS_C).unwrap();
+    fs::write(folder.join("keys.h"), KEYS_H).unwrap();
 
     let ran = croft_run(&folder, &[]);
 

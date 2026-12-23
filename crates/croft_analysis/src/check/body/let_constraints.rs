@@ -95,12 +95,29 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             _ => None,
         };
 
+        // One naming the parameter the function's own result `Length`
+        // names is kept in the result's room, the most any call asks for.
+        let named = length_name(constraints);
+
+        if longest.is_none() && named.is_some() && named == self.result_length.as_deref() {
+            return;
+        }
+
         let Some(longest) = longest else {
-            let message = format!(
+            let mut message = format!(
                 "the `Length` of `{}` must be known when the program is compiled, \
                  since it says how much room to keep: use a number or a constant",
                 name.name
             );
+
+            // A parameter is allowed when the result's `Length` names it too.
+            if let Some(named) = named.filter(|named| self.parameters.iter().any(|p| p == named)) {
+                message.push_str(&format!(
+                    ". It can name the parameter `{named}` only in an adapter whose result has \
+                     `Length(0, {named})` too, and then `{}` gets as much room as the result",
+                    name.name
+                ));
+            }
 
             self.error(message, high.span);
             return;
@@ -338,6 +355,15 @@ fn with_names(constraint: &ConstraintUse, bindings: &Bindings) -> String {
 }
 
 /// The `Length` among `constraints`, when there is one.
+/// The name a `Length` among `constraints` gives as its most, such as
+/// `most` in `Length(0, most)`.
+pub(super) fn length_name(constraints: &[ConstraintUse]) -> Option<&str> {
+    match &length_of(constraints)?.arguments.last()?.kind {
+        ExprKind::Name(name) => Some(name.as_str()),
+        _ => None,
+    }
+}
+
 fn length_of(constraints: &[ConstraintUse]) -> Option<&ConstraintUse> {
     (constraints.iter()).find(|constraint| !constraint.each && constraint.name.text() == "Length")
 }

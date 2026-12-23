@@ -25,6 +25,7 @@
 
 #include <stdio.h>
 #include "program.h"
+#include "croft_random.h"
 
 #ifdef CROFT_RANDOM_ARC4
 #include <stddef.h>

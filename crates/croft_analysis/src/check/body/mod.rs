@@ -114,6 +114,13 @@ pub(super) struct BodyChecker<'c, 'a> {
     /// Whether a `next` is being passed on as an argument, the one place
     /// it can be named without being called.
     passing_next: bool,
+    /// The names of the body's parameters, so a message can say when a
+    /// `let`'s `Length` may name one.
+    parameters: Vec<String>,
+    /// The parameter the body's own result `Length` names, such as `most`
+    /// in an adapter's `Bytes & Length(0, most)`, which a `let`'s `Length`
+    /// may name too.
+    result_length: Option<String>,
 }
 
 impl<'c, 'a> BodyChecker<'c, 'a> {
@@ -143,6 +150,8 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
             lifting: None,
             chain: None,
             passing_next: false,
+            parameters: Vec::new(),
+            result_length: None,
         }
     }
 

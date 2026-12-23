@@ -10,6 +10,7 @@
 
 #include <time.h>
 #include "program.h"
+#include "croft_random.h"
 
 #ifdef CROFT_RANDOM_HAS_PROCESSES
 #include <sys/types.h>

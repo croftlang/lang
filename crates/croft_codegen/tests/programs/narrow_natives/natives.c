@@ -1,30 +1,27 @@
-/* The natives the cranes adapter calls, each declared with the types
-   program.h gives its parameters. */
-#include "program.h"
+/* The natives the cranes adapter calls, in plain C. */
+#include "natives.h"
 
-void crane_lift(croft_ranged_u8 bay, croft_ranged_i8 tier, croft_ranged_i16 weight,
-    croft_ranged_u16 length, croft_int *out)
+long crane_lift(unsigned char bay, signed char tier, int weight, unsigned int length)
 {
-    *out = (croft_int)bay + tier + weight + (croft_int)length;
+    return (long) bay + tier + weight + (long) length;
 }
 
-void crane_mark(croft_ranged_i16 mark, croft_int *out)
+long crane_mark(int mark)
 {
-    *out = mark * 2;
+    return (long) mark * 2;
 }
 
-void crane_count(croft_int bay, croft_int *out)
+long crane_count(long bay)
 {
-    *out = bay + 1;
+    return bay + 1;
 }
 
-void crane_note(croft_int seal, croft_int distance, croft_int three, croft_int next,
-    croft_int *out)
+long crane_note(long seal, long distance, long three, long next)
 {
-    *out = seal + distance + three + next;
+    return seal + distance + three + next;
 }
 
-void crane_row(croft_ranged_u8 row, croft_ranged_u8 rows, croft_int *out)
+long crane_row(unsigned char row, unsigned char rows)
 {
-    *out = row * rows;
+    return (long) row * rows;
 }

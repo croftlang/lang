@@ -6,17 +6,42 @@
 // under the target's `server` table in `croft.toml`.
 module socket_server
 
+import { to_bytes } from std.text
 import { Map } from std.collections
-import { Connection, Request, Response, SendFileError, ServerError } from std.http
+import { CantListen, Connection, NoFile, NotAFile, PortInUse, Request, Response, SendFileError, ServerError } from std.http
 
 @adapter(std.http.listen)
-fn listen(port_number: Int & Range(1, 65535)): Result<Unit, ServerError> { native croft_server_listen(port_number) }
+fn listen(port_number: Int & Range(1, 65535)): Result<Unit, ServerError> {
+  let code: Int = native croft_server_listen(port_number)
+
+  match code {
+    0 -> Ok(Unit)
+    1 -> Err(PortInUse)
+    _ -> Err(CantListen)
+  }
+}
 
 @adapter(std.http.accept)
-fn accept(): Option<Connection> { native croft_server_accept() }
+fn accept(): Option<Connection> {
+  let id: Int = native croft_server_accept()
+
+  if id < 0 {
+    None
+  }
+
+  Some(Connection { id: id })
+}
 
 @adapter(std.http.read)
-fn read(connection: Connection): Option<Request> { native croft_server_read(connection) }
+fn read(connection: Connection): Option<Request> {
+  let request: Request = native croft_server_read(connection)
+
+  if !native croft_server_read_some() {
+    None
+  }
+
+  Some(request)
+}
 
 @adapter(std.http.respond)
 fn respond(request: Request, response: Response): Unit { native croft_server_respond(request, response) }
@@ -25,7 +50,15 @@ fn respond(request: Request, response: Response): Unit { native croft_server_res
 fn begin(request: Request, response: Response, length: Int): Unit { native croft_server_begin(request, response, length) }
 
 @adapter(std.http.send)
-fn send(request: Request, part: Bytes): Unit { native croft_server_send(request, part) }
+fn send(request: Request, part: Bytes): Unit { native croft_server_send(request, part, part.length()) }
 
 @adapter(std.http.send_file)
-fn send_file(request: Request, response: Response, path: String): Result<Unit, SendFileError> { native croft_server_send_file(request, response, path) }
+fn send_file(request: Request, response: Response, path: String): Result<Unit, SendFileError> {
+  let code: Int = native croft_server_send_file(request, response, path.to_bytes(), path.length())
+
+  match code {
+    0 -> Ok(Unit)
+    1 -> Err(NoFile)
+    _ -> Err(NotAFile)
+  }
+}

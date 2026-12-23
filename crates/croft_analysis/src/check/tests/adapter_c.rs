@@ -37,7 +37,16 @@ const TWO_TARGETS: &str = "[package]\nname = \"sam\"\n\n\
 [target.desktop]\nmain = \"engine.main\"\n\n[target.desktop.adapters]\nengine.screen_clear = \"desktop_screen.clear\"\n\n\
 [target.spectrum]\nmain = \"engine.main\"\n\n[target.spectrum.adapters]\nengine.screen_clear = \"spectrum_screen.clear\"\n";
 
-/// A fresh project folder holding `files`, each a path and its text.
+/// What each header in a test's folder holds: the natives the tests call.
+const HEADER: &str = "void desktop_screen_clear(long color);
+void spectrum_screen_clear(long color);
+void desktop_clear(void);
+void desktop_present(void);
+long read_rate(void);
+";
+
+/// A fresh project folder holding `files`: each `.c` file plain C, and each
+/// `.h` file declaring the natives the tests call.
 fn folder(name: &str, files: &[&str]) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "croft_analysis_adapter_c_{name}_{}",
@@ -49,7 +58,13 @@ fn folder(name: &str, files: &[&str]) -> PathBuf {
     for file in files {
         let path = folder.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, "/* C */\n").unwrap();
+        // A header declares every native these tests call.
+        let text = match file.ends_with(".h") {
+            true => HEADER,
+            false => "/* C */\n",
+        };
+
+        fs::write(path, text).unwrap();
     }
 
     folder
@@ -137,7 +152,9 @@ fn builds_the_c_of_the_adapters_a_target_takes() {
         &[
             "src/platform/rendering/desktop.c",
             "src/platform/rendering/desktop_croft.c",
+            "src/platform/rendering/renderer.h",
             "src/platform/spectrum.c",
+            "src/platform/spectrum.h",
         ],
     );
 
@@ -165,7 +182,7 @@ fn builds_the_c_of_the_adapters_a_target_takes() {
 /// A file several adapters name is built once, and so is a library.
 #[test]
 fn builds_a_file_several_adapters_name_once() {
-    let root = folder("once", &["platform/desktop.c"]);
+    let root = folder("once", &["platform/desktop.c", "platform/desktop.h"]);
 
     let screen = "module engine
 \n@export\n@port\nfn clear()\n\n@export\n@port\nfn present()
@@ -299,7 +316,7 @@ fn reports_a_library_written_as_the_linkers_option() {
 /// adapter.
 #[test]
 fn reads_a_package_adapters_c_from_the_package() {
-    let root = folder("package", &["money/c/rates.c"]);
+    let root = folder("package", &["money/c/rates.c", "money/c/rates.h"]);
 
     let rates = "module rates\n\n@export\n@port\nfn rate(): Int\n";
     let native = "module native_rates\n\n@adapter(rates.rate, native: \"../c/rates.c\", libraries: \"m\")\nfn rate(): Int { native read_rate() }\n";
@@ -458,3 +475,11 @@ fn reports_an_adapter_table_of_machines_only() {
         ["croft.toml doesn't take `[adapter.desktop_screen.mac]` any more: C for one machine goes on an adapter of its own, such as one in a module `desktop_screen_mac` that names `native: [\"../../platform/mac.c\"]`, and the adapters table of the machine's target takes that adapter."]
     );
 }
+
+/// The header for `screen_natives` that declares every native plainly.
+const SCREEN_H: &str = "/* The screen. */\n#ifndef SCREEN_H\n#define SCREEN_H\n\
+                        void screen_wide(long a, long b);\nvoid screen_title(const char *title);\n\
+                        long screen_score(void);\n#endif\n";
+
+/// The adapter's body for `score` that makes its `Result` from a plain value.
+const SCORE: &str = "  let score: Int = native screen_score()\n  Ok(score)";

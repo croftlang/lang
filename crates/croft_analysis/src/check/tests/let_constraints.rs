@@ -154,7 +154,9 @@ fn a_let_length_must_be_known_when_compiling() {
     assert_error(
         &service(body),
         "the `Length` of `items` must be known when the program is compiled, since it says \
-         how much room to keep: use a number or a constant",
+         how much room to keep: use a number or a constant. It can name the parameter `extra` \
+         only in an adapter whose result has `Length(0, extra)` too, and then `items` gets as \
+         much room as the result",
     );
 }
 

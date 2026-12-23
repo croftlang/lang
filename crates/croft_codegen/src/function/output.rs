@@ -164,7 +164,7 @@ pub(super) fn declared_name(declaration: &str) -> &str {
 
     before_length
         .trim_end_matches(';')
-        .rsplit(' ')
+        .rsplit([' ', '*'])
         .next()
         .unwrap_or_default()
 }

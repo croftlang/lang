@@ -34,6 +34,9 @@ pub struct Program {
     /// Where each source file is, by its `SourceId`, for the paths written
     /// in it: only files whose reader said where they are.
     pub locations: HashMap<SourceId, FileLocation>,
+    /// The name of each package the program uses, by its prefix, for the
+    /// names its native files are copied to.
+    pub package_names: BTreeMap<String, String>,
 }
 
 /// One context, with the declarations from every file's part of it.

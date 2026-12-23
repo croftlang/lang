@@ -485,7 +485,19 @@ fn runs_programs_with_arguments_as_on_the_desktop_on_a_6502() {
         let desktop = generate(&source, target, &format!("{name}_cc65_desktop"));
         let mos6502 = generate_for_6502(&source, target, &format!("{name}_cc65"));
 
-        for native in *natives {
+        // Each native's C comes with the header beside it that declares it.
+        let headers = natives
+            .iter()
+            .map(|native| Path::new(native).with_extension("h"));
+        let headers: Vec<_> = headers
+            .filter(|header| source.join(header).exists())
+            .collect();
+
+        for native in natives
+            .iter()
+            .map(Path::new)
+            .chain(headers.iter().map(|h| h.as_path()))
+        {
             fs::copy(source.join(native), desktop.join(native)).expect("the natives");
             fs::copy(source.join(native), mos6502.join(native)).expect("the natives");
         }

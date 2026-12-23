@@ -42,9 +42,9 @@ const GREETER: [(&str, &str); 7] = [
     ),
     (
         "c/greet.c",
-        "#include <greet.h>\n#include \"program.h\"\n#include \"greetings_offset.h\"\n\nvoid read_greeting(croft_int *out)\n{\n    *out = greet_number() + GREETING_OFFSET;\n}\n",
+        "#include <greet.h>\n#include \"greetings_offset.h\"\n\nlong read_greeting(void)\n{\n    return greet_number() + GREETING_OFFSET;\n}\n",
     ),
-    ("c/greetings_offset.h", "#define GREETING_OFFSET 0\n"),
+    ("c/greetings_offset.h", "#define GREETING_OFFSET 0\n\nlong read_greeting(void);\n"),
 ];
 
 /// A program that prints the number the greeter it takes gives.
@@ -259,10 +259,10 @@ const FREIGHT: [(&str, &str); 8] = [
         "terminal_display.croft",
         "module terminal_display\n\n@adapter(dispatch.bay, native: [\"c/board.c\", \"c/terminal.c\"])\nfn bay(): Int { native board_bay() }\n",
     ),
-    ("c/freight_board.h", "long machine_bay(void);\n"),
+    ("c/freight_board.h", "long machine_bay(void);\nlong board_bay(void);\n"),
     (
         "c/board.c",
-        "#include \"program.h\"\n#include \"freight_board.h\"\n\nvoid board_bay(croft_int *out)\n{\n    *out = (croft_int) machine_bay();\n}\n",
+        "#include \"freight_board.h\"\n\nlong board_bay(void)\n{\n    return machine_bay();\n}\n",
     ),
     (
         "c/desktop.c",
@@ -372,7 +372,7 @@ fn each_target_builds_the_c_of_the_adapter_it_takes() {
 /// A program with a lamp port and two adapters for it, each naming its own
 /// C file in a folder of its own, and its own library. The dim lamp's
 /// header sits beside its C.
-const LAMPS: [(&str, &str); 7] = [
+const LAMPS: [(&str, &str); 8] = [
     (
         "croft.toml",
         "[package]\nname = \"lamps\"\n\n\
@@ -394,13 +394,14 @@ const LAMPS: [(&str, &str); 7] = [
     ),
     (
         "c/bright/bright.c",
-        "#include \"program.h\"\n\nvoid bright_glow(croft_int *out)\n{\n    *out = 9;\n}\n",
+        "#include \"bright.h\"\n\nlong bright_glow(void)\n{\n    return 9;\n}\n",
     ),
+    ("c/bright/bright.h", "long bright_glow(void);\n"),
     (
         "c/dim/dim.c",
-        "#include \"program.h\"\n#include \"dim.h\"\n\nvoid dim_glow(croft_int *out)\n{\n    *out = DIM_LEVEL;\n}\n",
+        "#include \"dim.h\"\n\nlong dim_glow(void)\n{\n    return DIM_LEVEL;\n}\n",
     ),
-    ("c/dim/dim.h", "#define DIM_LEVEL 2\n"),
+    ("c/dim/dim.h", "#define DIM_LEVEL 2\n\nlong dim_glow(void);\n"),
 ];
 
 /// Two targets taking two adapters with different C and libraries each
@@ -425,7 +426,7 @@ fn a_target_builds_and_links_only_the_c_of_adapters_it_takes() {
     fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
 
     for (target, level, copied, library, left_out) in [
-        ("bright", "9\n", vec!["bright.c"], "-lm", "-lc"),
+        ("bright", "9\n", vec!["bright.c", "bright.h"], "-lm", "-lc"),
         ("dim", "2\n", vec!["dim.c", "dim.h"], "-lc", "-lm"),
     ] {
         fs::remove_file(&log).ok();
