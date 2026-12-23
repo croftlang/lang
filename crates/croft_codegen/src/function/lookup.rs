@@ -23,6 +23,7 @@
 //! besides `_`, and at most `MOST_ENTRIES_PER_ARM` entries for each of them.
 
 use croft_analysis::symbols::SymbolKind;
+use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Expr, ExprKind, MatchArm, Pattern};
 
@@ -264,15 +265,22 @@ impl<'g, 'a> Writer<'g, 'a> {
     fn numbers_matched(&self, ty: &Type, range: Option<Span>) -> Option<Option<Span>> {
         match ty {
             Type::Int => Some(range),
-            Type::Named(owner)
-                if owner.kind == SymbolKind::Enum && self.gen.is_plain_enum(owner) =>
-            {
+            Type::Named(owner) if self.is_plain_enum_value(ty, owner) => {
                 let count = self.gen.variants(owner).len() as i64;
 
                 (count > 0).then_some(Some(Span::new(0, count - 1)))
             }
             _ => None,
         }
+    }
+
+    /// Whether `ty`, named `owner`, is a plain enum held as its number in
+    /// C. An error's variants carry no data either, but an error is a
+    /// struct in C, so a table can't be read at one or hold one.
+    fn is_plain_enum_value(&self, ty: &Type, owner: &Resolved) -> bool {
+        owner.kind == SymbolKind::Enum
+            && self.gen.is_plain_enum(owner)
+            && !self.gen.model.is_error(ty)
     }
 
     /// The number a pattern on a subject of `ty` matches: the whole number
@@ -327,9 +335,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                     .collect::<Option<_>>()?,
                 text: false,
             }),
-            Type::Named(owner)
-                if owner.kind == SymbolKind::Enum && self.gen.is_plain_enum(owner) =>
-            {
+            Type::Named(owner) if self.is_plain_enum_value(ty, owner) => {
                 let variants = self.gen.variants(owner);
 
                 let values = values

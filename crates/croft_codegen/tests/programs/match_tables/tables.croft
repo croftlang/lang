@@ -12,6 +12,16 @@ import { arguments } from std.console
 
 error WrongAnswer
 
+// An error is a struct in C, so a match on one, or one giving one back,
+// stays a chain of tests however many arms it has.
+error Spoilt {
+  Bruised,
+  Mouldy,
+  Squashed,
+  Frozen,
+  Lost
+}
+
 enum Crate {
   Apples,
   Pears,
@@ -180,6 +190,26 @@ fn far(n: Int): Int {
   }
 }
 
+fn spoilt_at(number: Int): Spoilt {
+  match number {
+    0 -> Spoilt.Bruised
+    1 -> Spoilt.Mouldy
+    2 -> Spoilt.Squashed
+    3 -> Spoilt.Frozen
+    _ -> Spoilt.Lost
+  }
+}
+
+fn spoilt_label(spoilt: Spoilt): String {
+  match spoilt {
+    Spoilt.Bruised -> "bruised"
+    Spoilt.Mouldy -> "mouldy"
+    Spoilt.Squashed -> "squashed"
+    Spoilt.Frozen -> "frozen"
+    Spoilt.Lost -> "lost"
+  }
+}
+
 fn check(ok: Bool): Result<Unit, WrongAnswer> {
   if ok {
     Ok(Unit)
@@ -245,4 +275,7 @@ fn run(): Result<Unit, WrongAnswer> {
 
   check(far(zero + 1000) == 3)?
   check(far(zero + 999) == 5)?
+
+  check(spoilt_label(spoilt_at(zero + 2)) == "squashed")?
+  check(spoilt_label(spoilt_at(zero + 7)) == "lost")?
 }
