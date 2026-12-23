@@ -104,7 +104,8 @@
 (break_expression) @keyword
 
 ; Decorators: `@export`, `@extern`, `@io`, `@port`, `@task` and
-; `@adapter(snake.tile)`. The arguments are highlighted like any other code.
+; `@adapter(snake.tile)`. The arguments are highlighted like any other code,
+; so `native:` and `libraries:` are named arguments.
 (decorator "@" @attribute)
 (decorator name: (identifier) @attribute)
 

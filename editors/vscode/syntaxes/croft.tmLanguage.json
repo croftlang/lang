@@ -86,7 +86,7 @@
       ]
     },
     "decorators": {
-      "comment": "`@export`, `@extern`, `@constraint`, `@port`, `@adapter(snake.tile)`, `@task` or `@io` on the lines above a declaration, several to a line with commas between them (`@export, @io`). Its arguments are highlighted as code.",
+      "comment": "`@export`, `@extern`, `@constraint`, `@port`, `@adapter(snake.tile)`, `@task` or `@io` on the lines above a declaration, several to a line with commas between them (`@export, @io`). Its arguments are highlighted as code, and an adapter's `native:` and `libraries:` as named arguments.",
       "match": "(@)\\s*([A-Za-z_]\\w*)",
       "name": "meta.decorator.croft",
       "captures": {
