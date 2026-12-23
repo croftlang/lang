@@ -261,7 +261,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The one value `value` has, when it's made of literals and constants.
-    fn constant(&self, value: &Expr) -> Option<i64> {
+    pub(super) fn constant(&self, value: &Expr) -> Option<i64> {
         self.known(value)?.constant
     }
 

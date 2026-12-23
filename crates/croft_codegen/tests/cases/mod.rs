@@ -10,7 +10,7 @@
 /// They're listed slowest first, as zsdcc took on a 4-core machine, so the
 /// slow ones start straight away and the quick ones fill the gaps after.
 /// Put a new program where its time fits.
-pub const PROGRAMS: [&str; 59] = [
+pub const PROGRAMS: [&str; 60] = [
     "string_appends",
     "text_codes",
     "records_in_place",
@@ -59,6 +59,7 @@ pub const PROGRAMS: [&str; 59] = [
     "included_enums",
     "sizes",
     "number_patterns",
+    "match_tables",
     "target_constants",
     "known_values",
     "constant_values",

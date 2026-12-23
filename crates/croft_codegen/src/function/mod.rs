@@ -46,6 +46,8 @@ mod length;
 mod list;
 /// List methods that take a lambda.
 mod list_lambda;
+/// A `match` whose arms each give back a constant, written as a table.
+mod lookup;
 /// Map literals and methods.
 mod map;
 /// `match`.
