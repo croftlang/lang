@@ -4,7 +4,6 @@ name = "waits"
 # A reader task waits on a pipe while a writer task writes to it.
 [target.tasks]
 main = "probe.run"
-native = ["pipe.c"]
 
 [target.tasks.adapters]
 probe."*" = "native_pipe.*"
@@ -12,7 +11,6 @@ probe."*" = "native_pipe.*"
 # Code outside the tasks waits on the pipe while a task writes to it.
 [target.outside]
 main = "probe.outside"
-native = ["pipe.c"]
 
 [target.outside.adapters]
 probe."*" = "native_pipe.*"
@@ -20,7 +18,6 @@ probe."*" = "native_pipe.*"
 # Every task waits on the pipe until another process writes to it.
 [target.later]
 main = "probe.later"
-native = ["pipe.c"]
 
 [target.later.adapters]
 probe."*" = "native_pipe.*"
@@ -28,7 +25,6 @@ probe."*" = "native_pipe.*"
 # A task waits on the pipe in operations it calls.
 [target.helped]
 main = "probe.helped"
-native = ["pipe.c"]
 
 [target.helped.adapters]
 probe."*" = "native_pipe.*"

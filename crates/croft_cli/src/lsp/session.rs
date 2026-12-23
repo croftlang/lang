@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use croft_analysis::{Analysis, Manifest, MANIFEST_FILE};
-use croft_syntax::ast::File;
+use croft_syntax::ast::{File, FileLocation};
 use croft_syntax::{parse, Diagnostic, SourceId};
 
 use super::sizes::{self, TargetSizes};
@@ -155,12 +155,16 @@ impl Session {
     fn check(&mut self, key: &Path, changed: &Path) -> Result<ProjectState, String> {
         // The editor never fetches: opening a project mustn't run git
         // against the addresses a file in it names.
-        let (files, package_adapters) = match Project::load_fetching(key, Fetching::Never) {
+        let (files, mut locations) = match Project::load_fetching(key, Fetching::Never) {
             Ok(project) => {
-                let package_adapters = project.package_adapters();
-                (project.files, package_adapters)
+                // Where each file is, for the paths its adapters write.
+                let locations: HashMap<PathBuf, FileLocation> = (project.files.iter())
+                    .filter_map(|file| Some((file.path.clone(), project.location(file)?)))
+                    .collect();
+
+                (project.files, locations)
             }
-            Err(_) if self.open.contains_key(changed) => (Vec::new(), Vec::new()),
+            Err(_) if self.open.contains_key(changed) => (Vec::new(), HashMap::new()),
             Err(message) => return Err(message),
         };
 
@@ -188,6 +192,19 @@ impl Session {
         }
 
         unsaved.sort();
+
+        // A new file is the project's own, in the project's folder.
+        for path in &unsaved {
+            if let Ok(inside) = path.strip_prefix(key) {
+                let location = FileLocation {
+                    path: inside.to_string_lossy().replace('\\', "/"),
+                    folder: Some(key.to_path_buf()),
+                };
+
+                locations.insert(path.clone(), location);
+            }
+        }
+
         paths.splice(0..0, unsaved);
 
         let (mut sources, mut manifest) = (Vec::new(), None);
@@ -214,6 +231,7 @@ impl Session {
             let checked_text = match parse(&text, id) {
                 Ok(mut tree) => {
                     tree.package = packages.get(&path).cloned();
+                    tree.location = locations.get(&path).cloned();
                     self.last_parsed
                         .insert(path.clone(), (text.clone(), tree.clone()));
                     sources.push(tree);
@@ -226,6 +244,7 @@ impl Session {
                         Some((old_text, tree)) => {
                             let mut tree = tree.clone();
                             tree.package = packages.get(&path).cloned();
+                            tree.location = locations.get(&path).cloned();
                             sources.push(tree);
                             old_text.clone()
                         }
@@ -242,13 +261,10 @@ impl Session {
         }
 
         // Without a croft.toml, the program gets the one `croft check` gives it.
-        let mut manifest = manifest.unwrap_or_else(|| {
+        let manifest = manifest.unwrap_or_else(|| {
             let name = key.file_stem().unwrap_or_default().to_string_lossy();
             Manifest::default_for(&name)
         });
-
-        // The packages' adapter tables, for the targets that bind them.
-        manifest.package_adapters = package_adapters;
 
         let manifest = Some(manifest);
 

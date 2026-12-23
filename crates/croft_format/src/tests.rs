@@ -816,3 +816,52 @@ fn f(): Int {
     assert_eq!(formatted(source), expected);
     assert_eq!(formatted(expected), expected);
 }
+
+/// An adapter's `native:` and `libraries:` are spaced like any named
+/// arguments, and a long decorator stays on its line.
+#[test]
+fn lays_out_the_c_an_adapter_names() {
+    let source = "module engine\n\n@adapter(engine.screen_clear,native:[\"../../platform/rendering/desktop_croft.c\",\"../../platform/rendering/desktop.c\"],libraries:[\"sdl3\"])\nfn desktop_screen_clear(color: Int) {\n  native desktop_screen_clear(color)\n}\n";
+
+    let expected = "module engine\n\n@adapter(engine.screen_clear, native: [\"../../platform/rendering/desktop_croft.c\", \"../../platform/rendering/desktop.c\"], libraries: [\"sdl3\"])\nfn desktop_screen_clear(color: Int) {\n  native desktop_screen_clear(color)\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+/// A decorator written over several lines is indented like a call's
+/// arguments, and still reads as the decorator above its function.
+#[test]
+fn lays_out_a_decorator_over_several_lines() {
+    let source = "module engine\n\n@adapter(\nengine.screen_setup,\nnative: [\n\"desktop_croft.c\",\n\"desktop.c\",\n],\nlibraries: \"sdl3\",\n)\nfn desktop_screen_setup() {\n  native desktop_screen_setup()\n}\n";
+
+    let expected = "module engine\n\n@adapter(\n  engine.screen_setup,\n  native: [\n    \"desktop_croft.c\",\n    \"desktop.c\",\n  ],\n  libraries: \"sdl3\",\n)\nfn desktop_screen_setup() {\n  native desktop_screen_setup()\n}\n";
+
+    assert_eq!(formatted(source), expected);
+    assert_eq!(formatted(expected), expected);
+}
+
+/// Decorators holding strings are put in order too, and one written over
+/// several lines moves as a whole.
+#[test]
+fn puts_decorators_with_native_files_in_order() {
+    let cases = [
+        (
+            "module engine\n\n@adapter(engine.clear, native: \"a.c\"), @export\nfn clear() {\n  native clear()\n}\n",
+            "module engine\n\n@export, @adapter(engine.clear, native: \"a.c\")\nfn clear() {\n  native clear()\n}\n",
+        ),
+        (
+            "module engine\n\n@adapter(engine.clear, native: \"a, b.c\"), @export\nfn clear() {\n  native clear()\n}\n",
+            "module engine\n\n@export, @adapter(engine.clear, native: \"a, b.c\")\nfn clear() {\n  native clear()\n}\n",
+        ),
+        (
+            "module engine\n\n@adapter(\n  engine.clear,\n  native: \"a.c\",\n)\n@export\nfn clear() {\n  native clear()\n}\n",
+            "module engine\n\n@export\n@adapter(\n  engine.clear,\n  native: \"a.c\",\n)\nfn clear() {\n  native clear()\n}\n",
+        ),
+    ];
+
+    for (source, expected) in cases {
+        assert_eq!(formatted(source), expected, "{source}");
+        assert_eq!(formatted(expected), expected, "{expected}");
+    }
+}

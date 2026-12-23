@@ -2349,3 +2349,73 @@ A comma after the last decorator
 fn save() { Unit }
 
 --------------------------------------------------------------------------------
+
+================================================================================
+An adapter naming its C and libraries
+================================================================================
+
+@adapter(engine.screen_clear, native: ["desktop_croft.c", "desktop.c"], libraries: "sdl3")
+fn clear(color: Int) {
+  native desktop_screen_clear(color)
+}
+
+@adapter(
+  engine.screen_setup,
+  libraries: ["sdl3"],
+  native: "desktop.c",
+)
+fn setup() {
+  native desktop_screen_setup()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (decorated_declaration
+    (decorator
+      (identifier)
+      (arguments
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (named_argument
+          (identifier)
+          (list_expression
+            (string)
+            (string)))
+        (named_argument
+          (identifier)
+          (string))))
+    (function_declaration
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (type
+            (type_identifier))))
+      (block
+        (native_call
+          (identifier)
+          (arguments
+            (identifier))))))
+  (decorated_declaration
+    (decorator
+      (identifier)
+      (arguments
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (named_argument
+          (identifier)
+          (list_expression
+            (string)))
+        (named_argument
+          (identifier)
+          (string))))
+    (function_declaration
+      (identifier)
+      (parameters)
+      (block
+        (native_call
+          (identifier)
+          (arguments))))))

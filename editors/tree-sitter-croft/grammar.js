@@ -114,7 +114,8 @@ module.exports = grammar({
     ),
 
     // `@export`, or `@adapter(console.print)` with arguments: names, dotted
-    // names and literals.
+    // names and literals, and named arguments such as `native: ["desktop.c"]`
+    // and `libraries: ["sdl3"]` after an adapter's port.
     decorator: $ => seq('@', field('name', $.identifier), optional(field('arguments', $.arguments))),
 
     // `import { Screen, Controls, Key } from snake`
@@ -485,7 +486,13 @@ module.exports = grammar({
 
     _argument: $ => choice($.named_argument, $._expression),
 
-    named_argument: $ => prec.right(seq(field('name', $._name), ':', field('value', $._expression))),
+    // `amount: 100`, or `native: ["desktop.c"]` on an adapter, whose name
+    // is a keyword everywhere else.
+    named_argument: $ => prec.right(seq(
+      field('name', choice($._name, alias('native', $.identifier))),
+      ':',
+      field('value', $._expression),
+    )),
 
     // `{ column: 6, row: 2 }`, or `{ column }` for `{ column: column }`
     field_values: $ => seq('{', repeat(seq($.field_value, optional(','))), '}'),

@@ -1,11 +1,12 @@
 //! The project file, `croft.toml`: the program's name, and for each target the
-//! adapter that fills each port and the C files that hold its native
-//! functions. A target's `main` names the operation the program starts at.
+//! adapter that fills each port. A target's `main` names the operation the
+//! program starts at, and it builds the C the adapters it takes name.
 
 mod layout;
 mod raw;
 
 pub use layout::{builds_for_host, builds_for_wasi, compiler_layout, Layout, LayoutSource};
+pub(crate) use raw::{generated_file, is_plain_file, is_plain_library, library_error};
 pub use raw::{is_fetchable_address, is_version};
 
 use croft_syntax::ast::{Identifier, Path};
@@ -112,62 +113,37 @@ pub struct Manifest {
     pub version: Option<String>,
     /// The packages the program uses, from `[dependencies]`.
     pub dependencies: Vec<Dependency>,
-    /// The C each adapter needs, from its `[adapter.<name>]` table, built
-    /// and linked only on targets that bind the adapter.
+    /// The old `[adapter.<name>]` tables, kept only for `croft check` to
+    /// say an adapter names its own C now.
     pub adapters: Vec<AdapterFiles>,
     pub targets: Vec<TargetConfig>,
-    /// The `[adapter.<name>]` tables of the packages the program uses, so a
-    /// target that binds one of their adapters can be checked against its
-    /// machines. `parse` leaves it empty, and whoever reads the packages
-    /// fills it in.
-    pub package_adapters: Vec<PackageAdapters>,
 }
 
-/// A package's `[adapter.<name>]` tables, with the prefix its contexts are
-/// imported by.
-#[derive(Debug, Clone)]
-pub struct PackageAdapters {
-    /// The package's prefix, such as `Money`.
-    pub prefix: String,
-    /// The tables in its croft.toml.
-    pub adapters: Vec<AdapterFiles>,
-}
-
-/// An `[adapter.<name>]` table: the C files that hold an adapter's native
-/// functions, and the C libraries they call. A target builds and links
-/// them only when it binds the adapter, so a desktop build can link libpq
-/// while a Spectrum build of the same program never sees it. A package's
-/// tables travel with it to the programs that use it.
+/// An old `[adapter.<name>]` table: the C files that held a module's
+/// natives, and the C libraries they called. An adapter names its own C
+/// in its decorator now, so `croft check` reports the table with the
+/// decorator to write.
 #[derive(Debug, Clone)]
 pub struct AdapterFiles {
-    /// The adapter's name.
+    /// The module's name.
     pub name: Identifier,
-    /// Its C files, inside the project folder.
+    /// Its C files, from the project folder.
     pub native: Vec<Identifier>,
-    /// The C libraries those call, by the name the linker uses.
+    /// The C libraries those call.
     pub libraries: Vec<Identifier>,
-    /// The C it needs on one machine only, from each
-    /// `[adapter.<name>.<machine>]` table. A target that binds the adapter
-    /// builds the adapter's own files and those of the machine it's for.
+    /// Each `[adapter.<name>.<machine>]` table in it.
     pub machines: Vec<MachineFiles>,
 }
 
-impl AdapterFiles {
-    /// The table for `machine`, if the adapter has one.
-    pub fn machine(&self, machine: &str) -> Option<&MachineFiles> {
-        (self.machines.iter()).find(|table| table.name.name == machine)
-    }
-}
-
-/// An `[adapter.<name>.<machine>]` table: the C an adapter needs on one
-/// machine, added to the C in the adapter's own table.
+/// An old `[adapter.<name>.<machine>]` table: the C a module needed on one
+/// machine.
 #[derive(Debug, Clone)]
 pub struct MachineFiles {
     /// The machine's name, such as `spectrum`.
     pub name: Identifier,
-    /// Its C files, inside the project folder.
+    /// Its C files, from the project folder.
     pub native: Vec<Identifier>,
-    /// The C libraries those call, by the name the linker uses.
+    /// The C libraries those call.
     pub libraries: Vec<Identifier>,
 }
 
@@ -222,10 +198,11 @@ pub struct TargetConfig {
     /// The function the program starts at on this target, such as
     /// `checks.run`, when it isn't the root module's `main`.
     pub main: Option<Identifier>,
-    /// C files, relative to the project folder, holding the native functions.
+    /// The old `native` list, kept only for `croft check` to say each file
+    /// goes on the adapters that call its natives now.
     pub native: Vec<Identifier>,
-    /// The C libraries the program is linked with on this target, by the
-    /// name the linker uses, such as `pq` for libpq.
+    /// The old `libraries` list, kept only for `croft check` to say each
+    /// library goes on the adapters whose C calls it now.
     pub libraries: Vec<Identifier>,
     /// Folders the C compiler looks in for the libraries' headers. When
     /// this or `library_folders` is set, pkg-config isn't asked.
@@ -240,8 +217,7 @@ pub struct TargetConfig {
     /// reports with the table to write instead.
     pub adapter_list: Option<AdapterList>,
     /// The machine the target builds for, such as `spectrum`, from
-    /// `machine`. An adapter with C for several machines gives the target
-    /// the C for this one.
+    /// `machine`.
     pub machine: Option<Identifier>,
     /// Whether the program may call `debug` and `debug_stop`. On unless the
     /// target sets `debug = false`, so a release can't be built with one left in.
@@ -509,7 +485,6 @@ impl Manifest {
                 optimise: None,
                 constants: Vec::new(),
             }],
-            package_adapters: Vec::new(),
         }
     }
 }

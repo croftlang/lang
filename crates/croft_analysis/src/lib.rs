@@ -10,6 +10,7 @@ pub mod formatting;
 pub mod generics;
 pub mod manifest;
 pub mod naming;
+pub mod native;
 pub mod packages;
 pub mod program;
 pub mod sources;
@@ -33,6 +34,7 @@ pub use manifest::{
     ConstantSetting, Manifest, Optimise, SettingValue, TargetConfig, DEFAULT_MANIFEST_SOURCE,
     DEFAULT_STACK, DEFAULT_TARGET, LARGEST_MAX_LENGTH, MANIFEST_FILE, MAX_LENGTH_IN_16_BITS,
 };
+pub use native::{AdapterC, NativeFile, TargetC};
 pub use program::{Context, Program};
-pub use sources::{check_for_target, check_sources, Source};
+pub use sources::{check_for_target, check_sources, check_sources_at, Source};
 pub use types::{Type, MAX_PLACES, MAX_SHIFT};

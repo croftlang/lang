@@ -1,16 +1,16 @@
 module native_pipe
 
-@adapter(probe.read)
+@adapter(probe.read, native: "pipe.c")
 fn read(): Int {
   native pipe_read()
 }
 
-@adapter(probe.write)
+@adapter(probe.write, native: "pipe.c")
 fn write(number: Int): Unit {
   native pipe_write(number)
 }
 
-@adapter(probe.write_later)
+@adapter(probe.write_later, native: "pipe.c")
 fn write_later(number: Int): Unit {
   native pipe_write_later(number)
 }

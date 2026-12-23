@@ -407,11 +407,15 @@ fn says_when_a_package_it_uses_has_native_c() {
     let files = [
         (
             "croft.toml",
-            "[package]\nname = \"money\"\nversion = \"0.1.0\"\n\n[adapter.CRates]\nnative = [\"rates.c\"]\nlibraries = [\"m\"]\n".to_string(),
+            "[package]\nname = \"money\"\nversion = \"0.1.0\"\n".to_string(),
         ),
         (
             "pricing.croft",
-            "module pricing\n\n@export\nfn price(count: Int): Int { count * 5 }\n".to_string(),
+            "module pricing\n\n@export\n@port\nfn rate(): Int\n\n@export\nfn price(count: Int): Int { count * 5 }\n".to_string(),
+        ),
+        (
+            "c_rates.croft",
+            "module c_rates\n\n@adapter(pricing.rate, native: \"rates.c\", libraries: \"m\")\nfn rate(): Int { native money_rate() }\n".to_string(),
         ),
         ("rates.c", "int money_rate(void) { return 5; }\n".to_string()),
     ];
@@ -432,7 +436,7 @@ fn says_when_a_package_it_uses_has_native_c() {
 
     assert!(added.status.success(), "{errors}");
     assert!(
-        out.ends_with("money has native C for these modules of adapters: `CRates`, linking m. Native C can do anything the program can, so read it before a target takes an adapter from one.\n"),
+        out.ends_with("money has native C for these modules of adapters: `c_rates`, linking m. Native C can do anything the program can, so read it before a target takes an adapter from one. A target takes them with lines such as these under `[target.<name>.adapters]`:\n  money.pricing.rate = \"money.c_rates.rate\"\n"),
         "{out}"
     );
 

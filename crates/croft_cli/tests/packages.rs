@@ -254,3 +254,27 @@ fn an_adapter_in_a_package_names_its_port_either_way() {
 
     fs::remove_dir_all(root).ok();
 }
+
+/// A package whose croft.toml still names its C in an `[adapter.<module>]`
+/// table is refused, saying its adapters name their C now.
+#[test]
+fn refuses_a_package_with_an_adapter_table() {
+    let root = workspace("adapter_table", "money", "../money");
+
+    fs::write(
+        root.join("money/croft.toml"),
+        "[package]\nname = \"money\"\nversion = \"0.1.0\"\n\n[adapter.c_rates]\nnative = [\"rates.c\"]\n",
+    )
+    .unwrap();
+
+    let checked = croft("check", &root.join("shop"));
+    let (out, errors) = printed(&checked);
+
+    assert!(!checked.status.success(), "{out}");
+    assert!(
+        errors.contains("package `money` names its C in `[adapter.c_rates]` in its croft.toml, which Croft doesn't read any more: an adapter names its own C now, as in `@adapter(<module>.<port>, native: [\"<file>.c\"])` in the package's source, with paths read from the folder of the adapter's file. C for one machine goes on an adapter of its own, which the adapters table of that machine's target takes. Use a version of `money` written that way"),
+        "{errors}"
+    );
+
+    fs::remove_dir_all(root).ok();
+}

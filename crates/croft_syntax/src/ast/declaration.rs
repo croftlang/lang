@@ -1,7 +1,8 @@
 //! Declarations at context level.
 
 use super::{
-    ChannelDecl, ConstraintUse, Expr, Field, FunctionDecl, Identifier, Parameter, Path, TypeExpr,
+    ChannelDecl, ConstraintUse, Expr, ExprKind, Field, FunctionDecl, Identifier, Parameter, Path,
+    TypeExpr,
 };
 
 /// The part of a module written in one file. The compiler still calls a
@@ -20,18 +21,59 @@ pub struct ContextDecl {
 pub struct Decorator {
     pub name: Identifier,
     pub arguments: Vec<Expr>,
+    /// The named arguments after the others, in the order written. Only
+    /// `@adapter` takes any: `native: ["desktop.c"]` names the C files
+    /// that hold its natives, and `libraries: ["sdl3"]` the C libraries
+    /// they call.
+    pub named: Vec<NamedArgument>,
+}
+
+/// A named argument of a decorator: `native: ["desktop.c"]`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedArgument {
+    pub name: Identifier,
+    pub value: Expr,
 }
 
 impl Decorator {
     /// The decorator as written: `@io`, or `@adapter(console.print)`.
     pub fn text(&self) -> String {
-        if self.arguments.is_empty() {
+        if self.arguments.is_empty() && self.named.is_empty() {
             return format!("@{}", self.name.name);
         }
 
-        let arguments: Vec<String> = self.arguments.iter().map(Expr::text).collect();
+        let positional = self.arguments.iter().map(Expr::text);
+        let named = (self.named.iter())
+            .map(|argument| format!("{}: {}", argument.name.name, argument.value.text()));
+
+        let arguments: Vec<String> = positional.chain(named).collect();
 
         format!("@{}({})", self.name.name, arguments.join(", "))
+    }
+
+    /// The strings the named argument `name` gives, each with where it's
+    /// written: one for `native: "desktop.c"`, each item's for `native:
+    /// ["a.c", "b.c"]`, and none when the decorator doesn't have it. The
+    /// parser only lets a string or a list of strings through.
+    pub fn texts(&self, name: &str) -> Vec<Identifier> {
+        let Some(argument) = self.named.iter().find(|a| a.name.name == name) else {
+            return Vec::new();
+        };
+
+        let items = match &argument.value.kind {
+            ExprKind::List(items) => items.iter().collect(),
+            _ => vec![&argument.value],
+        };
+
+        (items.into_iter())
+            .filter_map(|item| match &item.kind {
+                ExprKind::String(text) => Some(Identifier {
+                    name: text.clone(),
+                    span: item.span,
+                }),
+                _ => None,
+            })
+            .collect()
     }
 }
 

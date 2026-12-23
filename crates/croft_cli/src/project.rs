@@ -3,8 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::{Manifest, PackageAdapters};
-use croft_analysis::{check_sources, Program, Source, MANIFEST_FILE};
+use croft_analysis::manifest::Manifest;
+use croft_analysis::{check_sources_at, Program, Source, MANIFEST_FILE};
+use croft_syntax::ast::FileLocation;
 use croft_syntax::{Diagnostic, SourceId};
 
 use crate::fetch::Fetching;
@@ -154,18 +155,28 @@ impl Project {
             })
             .collect();
 
-        check_sources(&sources, &self.fallback_name, &self.package_adapters())
+        let locations: Vec<Option<FileLocation>> = (self.files.iter())
+            .map(|file| self.location(file))
+            .collect();
+
+        check_sources_at(&sources, &self.fallback_name, &locations)
     }
 
-    /// The `[adapter.<name>]` tables of the packages the project uses, each
-    /// with its package's prefix, for checking the targets that bind them.
-    pub fn package_adapters(&self) -> Vec<PackageAdapters> {
-        (self.packages.iter())
-            .map(|package| PackageAdapters {
-                prefix: package.prefix.clone(),
-                adapters: package.adapters.clone(),
-            })
-            .collect()
+    /// Where `file` is: its path inside the project's folder, or inside its
+    /// package's for a package's file, with that folder, so the paths an
+    /// adapter writes in it are read from its own folder.
+    pub fn location(&self, file: &SourceFile) -> Option<FileLocation> {
+        let folder = match &file.package {
+            Some(prefix) => &self.packages.iter().find(|p| &p.prefix == prefix)?.folder,
+            None => &self.folder,
+        };
+
+        let path = file.path.strip_prefix(folder).ok()?;
+
+        Some(FileLocation {
+            path: path.to_string_lossy().replace('\\', "/"),
+            folder: Some(folder.clone()),
+        })
     }
 }
 

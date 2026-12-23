@@ -206,6 +206,8 @@ fn check_round(
 
     checker.check_instance_lengths();
 
+    checker.check_adapter_c();
+
     if let Some(manifest) = &program.manifest {
         checker.check_manifest(manifest);
     }

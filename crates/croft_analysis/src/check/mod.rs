@@ -2,6 +2,7 @@
 //! parts its kind needs. Bodies are checked in a later pass.
 
 mod adapter;
+mod adapter_c;
 mod adapter_lines;
 mod assign;
 mod behaviour;

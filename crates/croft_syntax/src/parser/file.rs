@@ -9,7 +9,10 @@
 use super::behaviour::Owner;
 use super::channel::snake_case;
 use super::{ParseResult, Parser};
-use crate::ast::{ContextDecl, ContextItem, Decorator, File, Identifier, ImportDecl, Path};
+use crate::ast::{
+    ContextDecl, ContextItem, Decorator, Expr, ExprKind, File, Identifier, ImportDecl,
+    NamedArgument, Path,
+};
 use crate::keyword::Keyword;
 use crate::span::Diagnostic;
 use crate::token::TokenKind;
@@ -262,13 +265,12 @@ impl Parser {
 
             let name = self.expect_identifier()?;
 
-            let arguments = if self.check(&TokenKind::LeftParen) && !self.peek().newline_before {
-                (self.parse_arguments()?.into_iter())
-                    .map(|argument| argument.value)
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            let (arguments, named) =
+                if self.check(&TokenKind::LeftParen) && !self.peek().newline_before {
+                    self.parse_decorator_arguments()?
+                } else {
+                    (Vec::new(), Vec::new())
+                };
 
             if name.name == "signature" {
                 return Err(self.old_signature(name.span));
@@ -285,6 +287,11 @@ impl Parser {
             }
 
             if name.name == "adapter" {
+                if let ([], [first, ..]) = (&arguments[..], &named[..]) {
+                    let message = port_first(None, &named);
+                    return Err(Diagnostic::new(message, first.name.span));
+                }
+
                 let port = (arguments.len() == 1)
                     .then(|| arguments[0].as_path())
                     .flatten();
@@ -294,6 +301,20 @@ impl Parser {
                                    module in front: `@adapter(console.print)`";
                     return Err(Diagnostic::new(message, name.span));
                 }
+
+                if let Some(error) = adapter_c_error(&arguments[0], &named) {
+                    return Err(error);
+                }
+            } else if let Some(first) = named.first() {
+                let message = match ADAPTER_ARGUMENTS.contains(&first.name.name.as_str()) {
+                    true => format!(
+                        "`@{}` takes no arguments: only `@adapter` takes `native:` and `libraries:`",
+                        name.name
+                    ),
+                    false => format!("`@{}` takes no arguments", name.name),
+                };
+
+                return Err(Diagnostic::new(message, first.name.span));
             } else if !arguments.is_empty() {
                 let message = format!("`@{}` takes no arguments", name.name);
                 return Err(Diagnostic::new(message, name.span));
@@ -304,7 +325,11 @@ impl Parser {
                 return Err(Diagnostic::new(message, name.span));
             }
 
-            let decorator = Decorator { name, arguments };
+            let decorator = Decorator {
+                name,
+                arguments,
+                named,
+            };
             self.end_decorator(&decorator)?;
             decorators.push(decorator);
         }
@@ -318,6 +343,82 @@ impl Parser {
         }
 
         Ok(decorators)
+    }
+
+    /// A decorator's arguments in brackets: the positional ones, then the
+    /// named ones, `native: ["desktop.c"]`. Any named argument before a
+    /// positional one is kept in place, for `@adapter` to report. A name
+    /// followed by `=` is told named arguments take `:`.
+    fn parse_decorator_arguments(&mut self) -> ParseResult<(Vec<Expr>, Vec<NamedArgument>)> {
+        self.expect(&TokenKind::LeftParen)?;
+
+        let mut arguments = Vec::new();
+        let mut named: Vec<NamedArgument> = Vec::new();
+
+        while !self.eat(&TokenKind::RightParen) {
+            let written = self.argument_name();
+
+            if let Some(name) = written
+                .clone()
+                .filter(|_| self.peek_nth(1).kind == TokenKind::Equal)
+            {
+                self.advance();
+                self.advance();
+
+                let value = self.with_records(true, Self::parse_expression)?;
+                let message = format!(
+                    "a named argument takes `:`, as in `{}: {}`",
+                    name.name,
+                    value.text()
+                );
+
+                return Err(Diagnostic::new(message, name.span));
+            }
+
+            if let Some(name) = written.filter(|_| self.peek_nth(1).kind == TokenKind::Colon) {
+                self.advance();
+                self.advance();
+
+                let value = self.with_records(true, Self::parse_expression)?;
+                named.push(NamedArgument { name, value });
+            } else {
+                let value = self.with_records(true, Self::parse_expression)?;
+
+                // A positional argument after a named one keeps its place
+                // after it, so `@adapter` can say the port goes first.
+                match named.is_empty() {
+                    true => arguments.push(value),
+                    false => {
+                        return Err(Diagnostic::new(
+                            port_first(Some(&value), &named),
+                            named[0].name.span,
+                        ))
+                    }
+                }
+            }
+
+            if !self.eat(&TokenKind::Comma) {
+                self.expect(&TokenKind::RightParen)?;
+                break;
+            }
+        }
+
+        Ok((arguments, named))
+    }
+
+    /// The next token as the name of a named argument: a name, or the word
+    /// `native`, which `@adapter` takes as one.
+    fn argument_name(&self) -> Option<Identifier> {
+        let name = match &self.peek().kind {
+            TokenKind::Identifier(name) => name.clone(),
+            TokenKind::Keyword(Keyword::Native) => "native".to_string(),
+            _ => return None,
+        };
+
+        Some(Identifier {
+            name,
+            span: self.span(),
+        })
     }
 
     /// Reads what ends a decorator: a comma before another on the same
@@ -842,4 +943,89 @@ fn misplaced_extern(
     }
 
     None
+}
+
+/// The named arguments `@adapter` takes after its port.
+const ADAPTER_ARGUMENTS: [&str; 2] = ["native", "libraries"];
+
+/// The error for the named arguments of `@adapter(port, ...)`, if any is
+/// wrong: each is `native:` or `libraries:`, written once, holding a
+/// string or a list of strings. `port` is the port it names, for the
+/// examples.
+fn adapter_c_error(port: &Expr, named: &[NamedArgument]) -> Option<Diagnostic> {
+    let port = port.text();
+
+    for (at, argument) in named.iter().enumerate() {
+        let name = argument.name.name.as_str();
+
+        if !ADAPTER_ARGUMENTS.contains(&name) {
+            let message = format!(
+                "`@adapter` has no `{name}:`: it takes the port it fills, then `native:` for its C \
+                 files and `libraries:` for the C libraries they call, as in \
+                 `@adapter({port}, native: [\"desktop.c\"], libraries: [\"sdl3\"])`"
+            );
+
+            return Some(Diagnostic::new(message, argument.name.span));
+        }
+
+        if named[..at].iter().any(|earlier| earlier.name.name == name) {
+            let example = match name {
+                "native" => "put every file in one list, as in `native: [\"a.c\", \"b.c\"]`",
+                _ => "put every library in one list, as in `libraries: [\"sdl3\", \"m\"]`",
+            };
+
+            let message =
+                format!("`{name}:` is written twice on `@adapter({port}, ...)`: {example}");
+            return Some(Diagnostic::new(message, argument.name.span));
+        }
+
+        if !is_strings(&argument.value) {
+            let message = match name {
+                "native" => {
+                    "`native:` takes a file's path in quotes, or a list of them, such as \
+                             `native: \"desktop.c\"` or `native: [\"desktop.c\", \"art.c\"]`"
+                }
+                _ => {
+                    "`libraries:` takes a C library's name in quotes, or a list of them, such as \
+                      `libraries: \"sdl3\"` or `libraries: [\"sdl3\", \"m\"]`"
+                }
+            };
+
+            return Some(Diagnostic::new(message, argument.value.span));
+        }
+    }
+
+    None
+}
+
+/// Whether `value` is a plain string, or a list of them.
+fn is_strings(value: &Expr) -> bool {
+    match &value.kind {
+        ExprKind::String(_) => true,
+        ExprKind::List(items) => {
+            (items.iter()).all(|item| matches!(item.kind, ExprKind::String(_)))
+        }
+        _ => false,
+    }
+}
+
+/// The error for a decorator whose named arguments come before its port,
+/// `@adapter(native: "desktop.c", engine.screen_clear)`, naming the port
+/// when it's written.
+fn port_first(port: Option<&Expr>, named: &[NamedArgument]) -> String {
+    let port = port.map_or("engine.port".to_string(), Expr::text);
+
+    let native = (named.iter())
+        .find(|argument| argument.name.name == "native")
+        .map_or("[\"desktop.c\"]".to_string(), |argument| {
+            match &argument.value.kind {
+                ExprKind::List(_) => argument.value.text(),
+                _ => format!("[{}]", argument.value.text()),
+            }
+        });
+
+    format!(
+        "`@adapter` names the port it fills first, then `native:` and `libraries:`, as in \
+         `@adapter({port}, native: {native})`"
+    )
 }

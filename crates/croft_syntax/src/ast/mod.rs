@@ -496,4 +496,21 @@ pub struct File {
     /// its own files, lists in `[dependencies]`: the only packages it may
     /// use. `None` when nothing says, and then any package may be used.
     pub uses_packages: Option<Vec<String>>,
+    /// Where the file is, which the paths written in it, such as an
+    /// adapter's `native:` files, are read from. The parser leaves it
+    /// empty; whoever reads the file fills it in.
+    pub location: Option<FileLocation>,
+}
+
+/// Where a source file is: its path inside the folder of the program or
+/// package it's part of, and that folder.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileLocation {
+    /// The file's path from its program's or package's folder, with `/`
+    /// between parts, such as `src/engine/renderer.croft`.
+    pub path: String,
+    /// That folder on this machine, when the files are read from one, so
+    /// the files the source names can be looked for. `None` for a program
+    /// held only in memory.
+    pub folder: Option<std::path::PathBuf>,
 }

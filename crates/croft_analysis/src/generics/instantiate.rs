@@ -128,6 +128,7 @@ pub fn instance_file(request: &Request, files: &[File], source: SourceId) -> Opt
         dotted_names: Vec::new(),
         package: None,
         uses_packages: None,
+        location: None,
     })
 }
 
