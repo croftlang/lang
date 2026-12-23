@@ -1090,8 +1090,9 @@ long croft_files_open(const unsigned char *path, unsigned int path_length)
     }
 
     /* Parts go straight into the program's bytes, without stdio's buffer
-       in between. z88dk's stdio has no `setvbuf`, so it's left out there. */
-#ifdef _IONBF
+       in between. z88dk's stdio has no `setvbuf`, and cc65's names
+       `_IONBF` but has no `setvbuf` either, so it's left out there. */
+#if defined(_IONBF) && !defined(__CC65__)
     setvbuf(file, 0, _IONBF, 0);
 #endif
 
