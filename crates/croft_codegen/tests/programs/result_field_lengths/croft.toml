@@ -3,4 +3,6 @@ name = "result_field_lengths"
 
 [target.test]
 main = "lengths.start_run"
-adapters = ["list_shelf"]
+
+[target.test.adapters]
+lengths."*" = "list_shelf.*"

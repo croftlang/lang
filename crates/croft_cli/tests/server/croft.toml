@@ -6,7 +6,6 @@ name = "server"
 [target.desktop]
 main = "site.run"
 tasks = 8
-adapters = ["std.socket_server"]
 
 [target.desktop.server]
 request_timeout = 1
@@ -18,7 +17,6 @@ body_length = 4096
 [target.processes]
 main = "site.run"
 tasks = 8
-adapters = ["std.socket_server"]
 
 [target.processes.server]
 body_length = 4096
@@ -29,7 +27,6 @@ processes = 2
 [target.short]
 main = "site.run"
 tasks = 8
-adapters = ["std.socket_server"]
 
 [target.short.server]
 body_length = 4096
@@ -40,7 +37,6 @@ header_length = 40
 [target.unread]
 main = "site.run_unread"
 tasks = 8
-adapters = ["std.socket_server"]
 
 [target.unread.server]
 request_timeout = 1

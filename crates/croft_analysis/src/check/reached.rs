@@ -12,8 +12,8 @@ use super::{Checker, Resolved, Scope};
 use crate::manifest::{to_path, TargetConfig};
 use crate::symbols::SymbolKind;
 
-/// The ports a target binds, by the port, with the adapters that fill each.
-type Bound = BTreeMap<(String, String), Vec<Resolved>>;
+/// The ports a target binds, by the port, with the adapter that fills each.
+type Bound = BTreeMap<(String, String), Resolved>;
 
 impl<'a> Checker<'a> {
     /// The ports `target` reaches: those called from where it starts, its
@@ -63,7 +63,7 @@ impl<'a> Checker<'a> {
 
                     let key = (port.context, port.name);
 
-                    for adapter in bound.get(&key).into_iter().flatten() {
+                    if let Some(adapter) = bound.get(&key) {
                         waiting.push((adapter.context.clone(), adapter.name.clone()));
                     }
 

@@ -3,4 +3,6 @@ name = "kept_sizes"
 
 [target.test]
 main = "kept.run"
-adapters = ["counted"]
+
+[target.test.adapters]
+kept.readings = "counted.readings"

@@ -1061,8 +1061,9 @@ Some standard modules are written in Croft and join the program when it
 imports from them or writes one of their names in full, such as
 `std.files.FileError.NotFound` or `std.time.days_between`.
 Each port of a standard module is a function with `@port` above it,
-imported like any other function, and each adapter module that fills them
-is listed under a target's `adapters` in `croft.toml`.
+imported like any other function. A target fills each one with the standard
+adapter for its [machine](#machine) unless a line of its adapters table in
+`croft.toml` names another (see Adapter).
 `std.files` has the ports `read`,
 `read_part`, which reads up to a length from an offset, `size`, `write`,
 `append`, `exists`, `remove`, `list`, which gives the names in a folder in
@@ -1070,8 +1071,10 @@ byte order, each folder's ending in `/`, `make_folder`, which makes each
 folder on the way, `copy`, for a file of any size, `rename`, and `open`,
 `read_from` and `close`, for an open file, its errors `NotFound`, `NoRoom` and
 `Unreadable`, and the error `FileError` that takes them in. The adapter
-module `std.stdio_files` fills them with C's stdio: `adapters =
-["std.stdio_files"]` in `croft.toml`. Its
+module `std.stdio_files` fills them with C's stdio on every machine. It keeps
+the files it has open in its C, so a target takes every `std.files` port from
+it or none, and `std.files."*" = "recorded.*"` swaps them all for a module of
+the program's own. Its
 `list` and `make_folder` need POSIX, so they fail with `Unreadable` on
 machines without it. It fails with `NotFound` only when nothing is at the
 path, or a file is written, appended to, copied or renamed into a folder
@@ -1097,7 +1100,10 @@ value on its own in the order they came, up to 8, and its `body`) or an
 `HttpError`:
 `Unreachable`, `TimedOut` or `TooLarge`, which means the body is longer than
 `BODY_LENGTH` bytes. The adapter module `std.curl_http` uses libcurl,
-which also handles HTTPS, so a program that lists it is linked with `-lcurl`.
+which also handles HTTPS. It fills them on a target built for the machine
+Croft runs on, and only a program that calls one of them is linked with
+`-lcurl`. No standard adapter fills them on other machines, so a target for
+one that calls them names an adapter of the program's own.
 It follows at most 10 redirects (301, 302, 303, 307 and 308) and gives the
 last answer's status, headers, cookies and body. A 303 turns any request into a `get`
 and a 301 or 302 turns a `post` into one, each leaving the body behind; 307 and
@@ -1132,7 +1138,9 @@ program can answer some other way. `std.socket_server` sends the file with the
 machine's `sendfile` where it has one. The adapter answers a request
 that's broken with 400, one too large for its fields with 413 and one
 that's too slow with 408, then closes the connection, so Croft code never
-sees it. The adapter module `std.socket_server` uses POSIX sockets. How long a client
+sees it. The adapter module `std.socket_server` uses POSIX sockets, and fills these
+ports on a target built for the machine Croft runs on. It keeps its
+connections in its C, so a target takes all of these ports from it or none. How long a client
 gets to send a request, to send the next one on an open connection and to
 take a response are set in `croft.toml` with `request_timeout`,
 `idle_timeout` and `send_timeout`, in seconds, under the target's `server`
@@ -1171,12 +1179,14 @@ scheme, host or port, none of them are sent again.
 `std.random` has the port
 `fn between(low: Int, high: Int & AtLeast(low)): Int`, a whole number
 from `low` to `high` with both ends included, and two adapter modules fill
-it. `std.seeded_random` (`adapters = ["std.seeded_random"]` in `croft.toml`)
-is a xorshift32 generator, seeded
+it. `std.seeded_random`, the default on a machine other than the one Croft
+runs on or WASI, is a xorshift32 generator, seeded
 from C's `time` and the process id the first time it's used, so it's no good
-for anything secret. `std.system_random` reads the operating system's own random
+for anything secret. `std.system_random`, the default on the machine Croft runs on
+and on WASI, reads the operating system's own random
 numbers (`arc4random_buf`, `getrandom`, WASI's `random_get` or `/dev/urandom`)
-and stops the program when there are none to read. `low` above `high` breaks
+and stops the program when there are none to read. A target takes the other
+with a line such as `std.random.between = "std.seeded_random.between"`. `low` above `high` breaks
 the constraint on `between`'s `high`, `std.numbers`'s `AtLeast(low)`.
 `std.time` has the structs `Date`, a `year` from 1 to 9999, `month` and `day`
 on the Gregorian calendar, only ever a day its month has, so 30 February and
@@ -1186,8 +1196,8 @@ and the functions
 `days_between` and `add_days`, which count leap years. It exports the
 rules behind `Date` too, the constraint function `DayInMonth` and the function
 `is_leap_year`, for a program's own constraints. The adapter module
-`std.system_clock` fills its ports with C's `time` and `localtime`:
-`adapters = ["std.system_clock"]` in `croft.toml`. A machine with no clock
+`std.system_clock` fills its ports with C's `time` and `localtime` on
+every machine. A machine with no clock
 gives 1 January 1970 at midnight.
 `wait(milliseconds)` waits before carrying on. A task gives up its
 turn while it waits, so the other tasks run, and anywhere else the whole
@@ -1236,9 +1246,9 @@ doesn't make any other list larger.
 `std.random`'s `high: Int & AtLeast(low)`, are kept by each caller,
 whatever adapter fills it. A port
 needs `@export` before an adapter in another module can fill it. Every port
-the program reaches needs exactly one adapter among the modules a target
-lists, and `croft check` names the port and the target when one has none or
-two.
+a target reaches needs a line in the target's adapters table naming its
+adapter, unless it's a standard port, which has a default. When one has
+none, `croft check` names the port and the target, and gives the line to add.
 
 ### Console
 The ports in `std.console` that print and read lines, imported like any
@@ -1246,9 +1256,9 @@ other: `import { print } from std.console`, then `print("hello")` in an
 `@io` function. `write` and `write_bytes` write text and bytes without a new
 line, `print_error` prints to the error output, and `read_line()` gives an
 `Option<String>`, None at the end of the input. Every target has built-in
-adapters for them, so `croft.toml` lists none, unless one of the target's
-adapter modules fills a console port itself, as a test target's can to keep
-what's printed.
+adapters for them, so a target's adapters table needs no line for them. A
+line fills one with an adapter of the program's own instead, as a test
+target's can to keep what's printed: `std.console.print = "recorded.print"`.
 
 ### Arguments
 The port in `std.console` that gives a program its command-line arguments:
@@ -1270,8 +1280,8 @@ once with an exit code from 0 to 255. Every target fills it, through C's
 `exit`.
 
 ### Adapter
-A function with `@adapter` above it that fills a port on the targets that
-list its module. The decorator names the port, and the function matches it:
+A function with `@adapter` above it that fills a port on the targets whose
+adapters table names it. The decorator names the port, and the function matches it:
 the same parameter types and the same result, as a function must to fit a
 named signature. It can leave the constraints out, and then it keeps the
 port's. If it writes them, they're the port's, in any order, and every name
@@ -1290,10 +1300,29 @@ fn tile(column: Int & Range(0, 39), row: Int & Range(0, 23), tile: Tile) {
 ```
 
 An adapter counts as `@io` without writing it, and keeps anything it needs
-between calls in [module state](#module-state). Which adapters a target
-uses is chosen in `croft.toml` by listing their modules, so Snake's
-`desktop` target reads keys with the `keyboard` module and its `test`
-target plays a fixed route with the `scripted` module.
+between calls in [module state](#module-state). Each target says which
+adapter fills each port in its adapters table in `croft.toml`, so Snake's
+`desktop` target reads keys with the `keyboard_controls` module and its `test`
+target plays a fixed route with the `scripted_controls` module:
+
+```toml
+[target.desktop.adapters]
+snake.pressed = "keyboard_controls.pressed"
+
+[target.test.adapters]
+snake.pressed = "scripted_controls.pressed"
+```
+
+A line names the port in full, as a dotted key, and the adapter function in
+full, and the adapter's `@adapter(...)` must name that port. The last part of
+a key can hold one `*`, in quotes as TOML needs, which stands for any text in
+the names of that module's ports, and the adapter's last part holds one too,
+standing for the same text: `engine."screen_*" = "engine.desktop_screen_*"`.
+A line naming one port wins over a line with a `*`. A standard port needs no
+line, since the standard adapter for the target's machine fills it, and a
+line in the table fills it with another. A module of adapters with module
+state, or a standard one whose C keeps state, fills all of its ports on a
+target or none, since its adapters share that state.
 
 ### Starting value
 What a field holds when it is left out, written after its type and
@@ -1373,13 +1402,14 @@ they can change when the program does.
 ### Project file
 `croft.toml`, beside the source files. Like Rust's `Cargo.toml`, it holds what
 is about the build rather than the program's code: the program's name, and
-for each target the adapter modules that fill its ports (`adapters =
-["platform", "scripted"]`), the C files holding its native functions, the
+for each target the adapter that fills each port (a
+`[target.test.adapters]` table with lines such as `snake.pressed =
+"scripted_controls.pressed"`), the C files holding its native functions, the
 number of task slots (`tasks`), the server's timeouts
 (`[target.desktop.server]`), and, only when it starts somewhere other than
 the root module's `main`, the function it starts at (`main = "checks.run"`).
-The old `[target.<name>.adapters]` table is an error that shows the
-`adapters` key instead. Sizes aren't set there: the old `strings_length`
+The old `adapters = [...]` list of modules is an error that shows the table
+to write instead. Sizes aren't set there: the old `strings_length`
 and `bytes_length` settings are errors that say to write a `Length` where
 one is needed (see Capacity). A project without a croft.toml runs its root
 module's `main` on `desktop`.
@@ -1389,7 +1419,9 @@ What a target builds for, named by its `machine` setting (`machine =
 "spectrum"`). An adapter's `[adapter.<name>]` table can have a table for each
 machine (`[adapter.NativeDisplay.spectrum]`) with the C it needs there only,
 and a target that uses the adapter builds the adapter's own C and the C for
-its machine. Such a target has to say which machine it's for.
+its machine. Such a target has to say which machine it's for. The kind of
+machine its `cc` builds for picks the standard adapters that fill standard
+ports by default: the machine Croft runs on, WASI, or any other.
 
 ### Main
 Where a program starts: the function `main` in the [root module](#root-module).

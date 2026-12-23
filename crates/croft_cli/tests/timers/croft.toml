@@ -6,14 +6,9 @@ name = "timers"
 main = "probe.run"
 
 # Code outside the tasks waits while they wait too.
-adapters = ["std.system_clock"]
-
 [target.outside]
 main = "probe.outside"
 
 # A program with no tasks waits on its own.
-adapters = ["std.system_clock"]
-
 [target.alone]
 main = "probe.alone"
-adapters = ["std.system_clock"]

@@ -3,4 +3,3 @@ name = "folders"
 
 [target.test]
 main = "pages.run"
-adapters = ["std.stdio_files"]

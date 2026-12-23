@@ -3,4 +3,3 @@ name = "http_redirect_methods"
 
 [target.test]
 main = "hops.run"
-adapters = ["std.curl_http"]

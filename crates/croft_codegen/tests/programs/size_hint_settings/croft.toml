@@ -8,4 +8,6 @@ main = "settings.run"
 pointer_size = 2
 alignment = 1
 struct_alignment = 1
-adapters = ["quayside"]
+
+[target.test.adapters]
+settings.all = "quayside.all"

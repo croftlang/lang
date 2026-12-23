@@ -3,4 +3,6 @@ name = "long_arguments"
 
 [target.test]
 main = "long.run"
-adapters = ["counted_log"]
+
+[target.test.adapters]
+long.log_weigh = "counted_log.weigh"

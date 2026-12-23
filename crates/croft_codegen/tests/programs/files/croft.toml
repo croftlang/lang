@@ -3,4 +3,3 @@ name = "files"
 
 [target.test]
 main = "notes.run"
-adapters = ["std.stdio_files"]

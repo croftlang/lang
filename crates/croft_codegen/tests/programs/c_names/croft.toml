@@ -3,4 +3,6 @@ name = "c_names"
 
 [target.test]
 main = "names.run"
-adapters = ["kept_tally"]
+
+[target.test.adapters]
+names.add_up = "kept_tally.add_up"

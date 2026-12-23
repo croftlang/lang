@@ -3,4 +3,3 @@ name = "copies"
 
 [target.test]
 main = "site.run"
-adapters = ["std.stdio_files"]

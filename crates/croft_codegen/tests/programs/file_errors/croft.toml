@@ -3,4 +3,3 @@ name = "file_errors"
 
 [target.test]
 main = "probe.run"
-adapters = ["std.stdio_files"]

@@ -423,7 +423,7 @@ impl Sizes {
 }
 
 /// Whether the program `target` builds has the module `context` in it:
-/// any module but one of adapters the target doesn't list.
+/// any module but one of adapters the target takes no adapter from.
 pub(crate) fn builds_module(program: &Program, target: &str, context: &str) -> bool {
     let Some(declared) = program.contexts.get(context) else {
         return false;

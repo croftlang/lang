@@ -174,7 +174,7 @@ impl<'a> Generator<'a> {
     }
 
     /// Whether `context` is part of the program the target builds: any
-    /// module but one of adapters the target doesn't list.
+    /// module but one of adapters the target takes no adapter from.
     fn module_is_used(&self, context: &str) -> bool {
         let declared = &self.program.contexts[context];
 
@@ -615,7 +615,7 @@ mod tests {
 
     /// The `program.c` the `desktop` target builds from a root module and
     /// a module of adapters, `recording`, which only the `test` target
-    /// lists, with `written` in the adapters' module.
+    /// takes an adapter from, with `written` in the adapters' module.
     fn desktop_c(written: &str) -> String {
         let root = "import { print } from std.console\n\
                     fn main() {\n  print(\"hi\")\n}\n";
@@ -634,8 +634,8 @@ mod tests {
         ];
 
         let toml = "[package]\nname = \"probe\"\nversion = \"0.1.0\"\n\n\
-                    [target.desktop]\nadapters = []\n\n\
-                    [target.test]\nadapters = [\"recording\"]\n";
+                    [target.desktop]\n\n\
+                    [target.test.adapters]\nstd.console.print = \"recording.print\"\n";
 
         let manifest = Manifest::parse(toml, SourceId(9)).expect("a valid croft.toml");
         let program = check(files, Some(manifest)).unwrap_or_else(|e| panic!("{e:#?}"));

@@ -57,7 +57,7 @@ pub fn name_root_modules(files: &mut [File], root: &str) {
 /// drops the package contexts the program doesn't reach, and reports a
 /// context that takes a package's prefix, or `std`, as its name, and a
 /// package used by a file whose croft.toml doesn't list it. `bound` holds
-/// the adapters `croft.toml` binds.
+/// the modules a target's adapters table in `croft.toml` names.
 pub fn add_package_contexts(files: &mut Vec<File>, bound: &[String]) -> Vec<Diagnostic> {
     let mut own: HashMap<String, BTreeSet<String>> = HashMap::new();
 
@@ -222,7 +222,7 @@ fn reached(
         waiting.extend(named(file).iter().filter_map(|text| context_in(text)));
     }
 
-    // A package's adapter that `croft.toml` binds brings its context, as a
+    // A package's module that an adapters table names brings its context, as a
     // standard adapter does.
     for file in files.iter().filter(|file| file.package.is_some()) {
         for context in &file.contexts {

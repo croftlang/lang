@@ -64,17 +64,34 @@ fn analyze_for(files: Vec<File>, manifest: Option<Manifest>, target: Option<&str
 fn analyze_rounds(files: Vec<File>, manifest: Option<Manifest>, target: Option<&str>) -> Analysis {
     let mut files = files;
 
-    let bound: Vec<String> = (manifest.iter().flat_map(|m| &m.targets))
-        .flat_map(|t| &t.adapters)
-        .map(|module| module.name.clone())
-        .collect();
+    let targets = manifest.iter().flat_map(|m| &m.targets);
+    let bound: Vec<String> = targets.clone().flat_map(|t| t.named_modules()).collect();
+
+    // The standard adapters that may fill a standard port by default on
+    // some target, loaded when the program loads the port's module. A
+    // program with no croft.toml is built for this machine.
+    let mut defaults: Vec<&'static str> = Vec::new();
+    let machines = targets.map(|target| target.standard_machine());
+
+    let machines: Vec<croft_std::Machine> = match manifest {
+        Some(_) => machines.collect(),
+        None => vec![croft_std::Machine::Host],
+    };
+
+    for machine in machines {
+        for module in machine.default_adapters() {
+            if !defaults.contains(module) {
+                defaults.push(module);
+            }
+        }
+    }
 
     let root = crate::packages::root_module(manifest.as_ref());
     crate::packages::name_root_modules(&mut files, &root);
 
     let mut package_errors = crate::packages::add_package_contexts(&mut files, &bound);
     package_errors.extend(super::standard_aliases::use_standard_names(&mut files));
-    crate::standard::add_standard_sources(&mut files, &bound);
+    crate::standard::add_standard_sources(&mut files, &bound, &defaults);
     super::constraint_names::order_constraint_arguments(&mut files, &manifest);
 
     let mut made: Vec<Request> = Vec::new();

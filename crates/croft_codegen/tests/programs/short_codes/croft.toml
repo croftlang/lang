@@ -6,9 +6,12 @@ name = "short_codes"
 main = "codes.run"
 error_short_codes = true
 
-# The same program printing whole messages.
-adapters = ["plain_screen"]
+[target.test.adapters]
+codes.fill = "plain_screen.fill"
 
+# The same program printing whole messages.
 [target.whole]
 main = "codes.run"
-adapters = ["plain_screen"]
+
+[target.whole.adapters]
+codes.fill = "plain_screen.fill"

@@ -4,4 +4,6 @@ name = "native_enums"
 [target.test]
 main = "signals.run"
 native = ["natives.c"]
-adapters = ["native_lamp"]
+
+[target.test.adapters]
+signals."*" = "native_lamp.*"

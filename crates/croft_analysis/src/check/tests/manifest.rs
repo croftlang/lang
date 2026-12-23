@@ -3,7 +3,8 @@
 use croft_syntax::SourceId;
 
 use crate::manifest::{
-    builds_for_host, LayoutSource, Manifest, Optimise, Processes, ServerSettings, TargetConfig,
+    builds_for_host, builds_for_wasi, LayoutSource, Manifest, Optimise, Processes, ServerSettings,
+    TargetConfig,
 };
 
 /// A game module with two ports and three functions, and a module of
@@ -28,7 +29,9 @@ fn toml(extra: &str) -> String {
 
 #[test]
 fn accepts_a_target_that_fills_every_port() {
-    let file = toml("[target.test]\nmain = \"game.run\"\nadapters = [\"test_screen\"]\n");
+    let file = toml(
+        "[target.test]\nmain = \"game.run\"\n\n[target.test.adapters]\ngame.clear = \"test_screen.clear\"\n",
+    );
     assert_eq!(check_with(&file), Vec::<String>::new());
 }
 
@@ -38,23 +41,25 @@ fn reports_a_port_without_an_adapter() {
 
     assert_eq!(
         check_with(&file),
-        vec!["4: target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"]
+        vec!["4: target `test` doesn't say what fills port `game.clear`: add a line such as `game.clear = \"test_screen.clear\"` under `[target.test.adapters]`"]
     );
 }
 
 #[test]
 fn an_adapter_for_another_port_doesnt_fill_it() {
-    let file = toml("[target.test]\nmain = \"game.run\"\nadapters = [\"test_clock\"]\n");
+    let file = toml(
+        "[target.test]\nmain = \"game.run\"\n\n[target.test.adapters]\ngame.clear = \"test_clock.tick\"\n",
+    );
 
     assert_eq!(
         check_with(&file),
-        vec!["4: target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"]
+        vec!["8: target `test` fills `game.clear` with `test_clock.tick`, but that adapter fills `game.tick`"]
     );
 }
 
 #[test]
 fn checks_what_each_target_runs() {
-    let adapters = "adapters = [\"test_screen\"]\n";
+    let adapters = "\n[target.test.adapters]\ngame.clear = \"test_screen.clear\"\n";
     let file = toml(&format!("[target.test]\nmain = \"game.turn\"\n{adapters}"));
 
     assert_eq!(
@@ -72,7 +77,7 @@ fn checks_what_each_target_runs() {
 
 #[test]
 fn main_names_any_function() {
-    let adapters = "adapters = [\"test_screen\"]\n";
+    let adapters = "\n[target.test.adapters]\ngame.clear = \"test_screen.clear\"\n";
 
     let file = toml(&format!("[target.test]\nmain = \"game\"\n{adapters}"));
     assert_eq!(
@@ -104,7 +109,7 @@ fn reports_unknown_keys_in_the_file() {
 
 /// Checks `source`, split into modules, with the croft.toml `toml`, giving
 /// each error with its line in the file.
-fn check_source(source: &str, toml: &str) -> Vec<String> {
+pub(super) fn check_source(source: &str, toml: &str) -> Vec<String> {
     let manifest = Manifest::parse(toml, SourceId(99)).unwrap_or_else(|e| panic!("{}", e.message));
     let files = super::parse_modules(source, 0);
 
@@ -118,11 +123,15 @@ fn check_source(source: &str, toml: &str) -> Vec<String> {
 }
 
 /// Checks `source` with a `croft.toml` whose test target runs `game.run`
-/// and lists the modules `adapters`, such as `\"beeper\"`.
-pub(super) fn check_listing(source: &str, adapters: &str) -> Vec<String> {
-    let text = toml(&format!(
-        "[target.test]\nmain = \"game.run\"\nadapters = [{adapters}]\n"
-    ));
+/// and has `lines` in its adapters table, such as
+/// `std.console.print = \"beeper.beep\"`.
+pub(super) fn check_table(source: &str, lines: &str) -> Vec<String> {
+    let table = match lines {
+        "" => String::new(),
+        _ => format!("\n[target.test.adapters]\n{lines}\n"),
+    };
+
+    let text = toml(&format!("[target.test]\nmain = \"game.run\"\n{table}"));
 
     check_source(source, &text)
 }
@@ -132,7 +141,7 @@ fn needs_no_adapter_for_the_standard_console() {
     let source = "module game\n\
         \nimport { print } from std.console\n@io\nfn run(): Unit { print(\"hi\") }\n";
 
-    assert_eq!(check_listing(source, ""), Vec::<String>::new());
+    assert_eq!(check_table(source, ""), Vec::<String>::new());
 }
 
 #[test]
@@ -142,7 +151,10 @@ fn a_module_of_the_programs_own_replaces_the_standard_adapter() {
         @io\nfn run(): Unit { print(\"hi\") }\n\
         module beeper\n\n@adapter(std.console.print)\nfn beep(text: String): Unit { Unit }\n";
 
-    assert_eq!(check_listing(source, "\"beeper\""), Vec::<String>::new());
+    assert_eq!(
+        check_table(source, "std.console.print = \"beeper.beep\""),
+        Vec::<String>::new()
+    );
 }
 
 /// `checks` has been removed, whatever it's set to: a target that still
@@ -607,7 +619,7 @@ fn a_target_says_what_to_optimise_for() {
 fn binds_a_programs_own_adapter_named_like_a_standard_one() {
     let source = GAME.replace("module test_clock", "module system_clock");
     let text = toml(
-        "[target.test]\nmain = \"game.run\"\nadapters = [\"test_screen\", \"system_clock\"]\n",
+        "[target.test]\nmain = \"game.run\"\n\n[target.test.adapters]\ngame.clear = \"test_screen.clear\"\ngame.tick = \"system_clock.tick\"\n",
     );
 
     assert_eq!(check_source(&source, &text), Vec::<String>::new());
@@ -629,7 +641,7 @@ fn checks_bodies_when_only_the_manifest_is_wrong() {
         .collect();
 
     assert!(
-        errors.contains(&"target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"),
+        errors.contains(&"target `test` doesn't say what fills port `game.clear`: add a line such as `game.clear = \"test_screen.clear\"` under `[target.test.adapters]`"),
         "{errors:?}"
     );
     assert_eq!(errors.len(), 2, "{errors:?}");
@@ -877,32 +889,59 @@ fn tells_which_compilers_build_for_this_machine() {
     }
 }
 
-/// `std.random`'s port is filled by `std.seeded_random` or by
-/// `std.system_random`, whichever a target lists, but not by both.
+/// `std.random`'s port is filled by default, by `std.system_random` on
+/// a target built for this machine or for WASI and by `std.seeded_random`
+/// on any other, and a line in the target's adapters table picks either.
 #[test]
 fn fills_std_random_from_the_seeded_or_the_system_generator() {
     let source = "module game\n\
         import { between } from std.random\n\n\
         @io\nfn run(): Int { between(1, 6) }\n";
 
-    assert_eq!(
-        check_listing(source, "\"std.seeded_random\""),
-        Vec::<String>::new()
-    );
-    assert_eq!(
-        check_listing(source, "\"std.system_random\""),
-        Vec::<String>::new()
-    );
+    for (settings, filled) in [
+        ("", "std.system_random"),
+        ("cc = \"zcc +zx\"\n", "std.seeded_random"),
+        ("cc = \"clang --target=wasm32-wasi\"\n", "std.system_random"),
+        (
+            "\n[target.test.adapters]\nstd.random.between = \"std.seeded_random.between\"\n",
+            "std.seeded_random",
+        ),
+    ] {
+        let text = toml(&format!("[target.test]\nmain = \"game.run\"\n{settings}"));
 
-    assert_eq!(
-        check_listing(source, "\"std.seeded_random\", \"std.system_random\""),
-        ["4: port `std.random.between` has more than one adapter on target `test`: `std.seeded_random.between` and `std.system_random.between`"]
-    );
+        assert_eq!(
+            bound(source, &text, "test"),
+            [(
+                "std.random.between".to_string(),
+                format!("{filled}.between")
+            )],
+            "{settings}"
+        );
+    }
+}
 
-    assert_eq!(
-        check_listing(source, ""),
-        ["4: target `test` has no adapter for port `std.random.between`: list a module with an `@adapter(std.random.between)` function in its `adapters`"]
-    );
+/// The ports `target` binds when `source` is checked with `toml`, each with
+/// its adapter, both named in full.
+pub(super) fn bound(source: &str, toml: &str, target: &str) -> Vec<(String, String)> {
+    let manifest = Manifest::parse(toml, SourceId(99)).unwrap_or_else(|e| panic!("{}", e.message));
+    let files = super::parse_modules(source, 0);
+
+    let program = crate::check(files, Some(manifest)).unwrap_or_else(|errors| {
+        let messages: Vec<String> = errors.into_iter().map(|e| e.message).collect();
+        panic!("{messages:?}")
+    });
+
+    let mut bound: Vec<(String, String)> = (program.facts.bindings[target].iter())
+        .map(|(port, adapter)| {
+            (
+                format!("{}.{}", port.context, port.name),
+                format!("{}.{}", adapter.context, adapter.name),
+            )
+        })
+        .collect();
+
+    bound.sort();
+    bound
 }
 
 /// A game whose root `main` clears the screen, and a `rules` module that
@@ -918,24 +957,26 @@ const ROOTED: &str = "module screen\n\n\
 
 #[test]
 fn needs_adapters_only_for_the_ports_a_targets_main_reaches() {
-    let file = toml("[target.rules]\nmain = \"rules.run\"\nadapters = [\"test_clock\"]\n");
+    let file = toml(
+        "[target.rules]\nmain = \"rules.run\"\n\n[target.rules.adapters]\nscreen.tick = \"test_clock.tick\"\n",
+    );
     assert_eq!(check_source(ROOTED, &file), Vec::<String>::new());
 
     let file = toml("[target.rules]\nmain = \"rules.run\"\n");
 
     assert_eq!(
         check_source(ROOTED, &file),
-        vec!["4: target `rules` has no adapter for port `screen.tick`: list a module with an `@adapter(screen.tick)` function in its `adapters`"]
+        vec!["4: target `rules` doesn't say what fills port `screen.tick`: add a line such as `screen.tick = \"test_clock.tick\"` under `[target.rules.adapters]`"]
     );
 }
 
 #[test]
 fn a_target_without_main_needs_adapters_for_what_the_root_main_reaches() {
-    let file = toml("[target.desktop]\nadapters = [\"test_clock\"]\n");
+    let file = toml("[target.desktop.adapters]\nscreen.tick = \"test_clock.tick\"\n");
 
     assert_eq!(
         check_source(ROOTED, &file),
-        vec!["4: target `desktop` has no adapter for port `screen.clear`: list a module with an `@adapter(screen.clear)` function in its `adapters`"]
+        vec!["4: target `desktop` doesn't say what fills port `screen.clear`: add a line such as `screen.clear = \"test_screen.clear\"` under `[target.desktop.adapters]`"]
     );
 }
 
@@ -950,25 +991,28 @@ fn needs_adapters_for_the_ports_an_adapter_calls() {
         @adapter(game.tick)\nfn tick(): Unit { clear() }\n";
 
     assert_eq!(
-        check_listing(source, "\"loud_clock\""),
-        vec!["4: target `test` has no adapter for port `game.clear`: list a module with an `@adapter(game.clear)` function in its `adapters`"]
+        check_table(source, "game.tick = \"loud_clock.tick\""),
+        vec!["4: target `test` doesn't say what fills port `game.clear`: add a line such as `game.clear = \"test_screen.clear\"` under `[target.test.adapters]`"]
     );
 
     assert_eq!(
-        check_listing(source, "\"loud_clock\", \"test_screen\""),
+        check_table(
+            source,
+            "game.tick = \"loud_clock.tick\"\ngame.clear = \"test_screen.clear\""
+        ),
         Vec::<String>::new()
     );
 }
 
-/// A target may list a module of adapters for ports the program never
-/// uses, such as `std.seeded_random` in a program that never imports
-/// `std.random`: its adapters fill nothing the target reaches.
+/// A target may name an adapter for a port the program never uses, such
+/// as `std.random.between` in a program that never imports `std.random`:
+/// it fills nothing the target reaches.
 #[test]
 fn a_target_lists_adapters_for_ports_the_program_never_uses() {
     let source = "module game\n\n@io\nfn run(): Unit { Unit }\n";
 
     assert_eq!(
-        check_listing(source, "\"std.seeded_random\""),
+        check_table(source, "std.random.between = \"std.seeded_random.between\""),
         Vec::<String>::new()
     );
 
@@ -976,5 +1020,197 @@ fn a_target_lists_adapters_for_ports_the_program_never_uses() {
         module fixed_random\n\n\
         @adapter(std.random.between)\nfn between(low: Int, high: Int): Int { low }\n";
 
-    assert_eq!(check_listing(own, "\"fixed_random\""), Vec::<String>::new());
+    assert_eq!(
+        check_table(own, "std.random.between = \"fixed_random.between\""),
+        Vec::<String>::new()
+    );
+}
+
+/// A line of an adapters table as `(port, adapter, key line and column,
+/// value line and column)`.
+type WrittenLine = (String, String, (u32, u32), (u32, u32));
+
+/// Each line of a target's adapters table, with where its key and value are.
+fn adapter_lines(text: &str, target: &str) -> Vec<WrittenLine> {
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap_or_else(|e| panic!("{}", e.message));
+
+    (manifest.target(target).unwrap().adapters.iter())
+        .map(|line| {
+            (
+                line.port.name.clone(),
+                line.adapter.name.clone(),
+                (line.port.span.line, line.port.span.column),
+                (line.adapter.span.line, line.adapter.span.column),
+            )
+        })
+        .collect()
+}
+
+/// A port's full name can be written as a dotted key, with a part in
+/// quotes, as one key in quotes, or under a table of its module, and each
+/// is read as one name with its parts joined by `.`.
+#[test]
+fn reads_every_spelling_of_a_port_in_the_adapters_table() {
+    let text = "[package]\nname = \"game\"\n\n\
+                [target.desktop.adapters]\n\
+                engine.screen_setup = \"engine.desktop_screen_setup\"\n\
+                engine.\"screen_*\" = \"engine.desktop_screen_*\"\n\
+                \"engine.screen_clear\" = \"engine.quiet_screen_clear\"\n\
+                std.files.\"*\" = \"recorded.*\"\n\n\
+                [target.desktop.adapters.sound]\n\
+                beep = \"sound.loud_beep\"\n";
+
+    let line = |port: &str, adapter: &str, key: (u32, u32), value: (u32, u32)| {
+        (port.to_string(), adapter.to_string(), key, value)
+    };
+
+    assert_eq!(
+        adapter_lines(text, "desktop"),
+        [
+            line(
+                "engine.screen_setup",
+                "engine.desktop_screen_setup",
+                (5, 1),
+                (5, 24)
+            ),
+            line(
+                "engine.screen_*",
+                "engine.desktop_screen_*",
+                (6, 1),
+                (6, 22)
+            ),
+            line(
+                "engine.screen_clear",
+                "engine.quiet_screen_clear",
+                (7, 2),
+                (7, 26)
+            ),
+            line("std.files.*", "recorded.*", (8, 1), (8, 18)),
+            line("sound.beep", "sound.loud_beep", (11, 1), (11, 9)),
+        ]
+    );
+
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let wildcard = &manifest.target("desktop").unwrap().adapters[1];
+
+    assert!(wildcard.is_wildcard());
+    assert_eq!(wildcard.port_parts(), ("engine", "screen_*"));
+    assert_eq!(
+        wildcard.written(),
+        "engine.\"screen_*\" = \"engine.desktop_screen_*\""
+    );
+}
+
+/// Each line's value is the adapter's full name in quotes; anything else is
+/// an error at the value saying what a line looks like.
+#[test]
+fn a_line_whose_value_isnt_text_is_an_error() {
+    let cases = [
+        ("3", "a whole number"),
+        ("[\"engine.desktop_screen_setup\"]", "a list"),
+        ("{ adapter = \"engine.desktop_screen_setup\" }", "a table"),
+        ("true", "`true` or `false`"),
+    ];
+
+    for (value, kind) in cases {
+        let text = format!(
+            "[package]\nname = \"game\"\n\n[target.desktop.adapters]\nengine.screen_setup = {value}\n"
+        );
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(
+            error.message,
+            format!("`engine.screen_setup` under `[target.desktop.adapters]` is set to {kind}, but each line there names the adapter function that fills a port, in quotes, such as `engine.screen_setup = \"engine.desktop_screen_setup\"`")
+        );
+        assert_eq!((error.span.line, error.span.column), (5, 23), "{value}");
+    }
+}
+
+/// Both sides of a line name something in full, and a `*` goes only in the
+/// last part of each, once, on both sides or neither.
+#[test]
+fn reports_a_line_written_the_wrong_way() {
+    let cases = [
+        (
+            "screen_setup = \"engine.desktop_screen_setup\"",
+            "`screen_setup` under `[target.desktop.adapters]` needs its module in front, since each key there is a port's full name, such as `engine.screen_setup = \"engine.desktop_screen_setup\"`",
+        ),
+        (
+            "engine.screen_setup = \"desktop_screen_setup\"",
+            "`\"desktop_screen_setup\"` needs its module in front, since each line under `[target.desktop.adapters]` names the adapter function in full, such as `engine.screen_setup = \"engine.desktop_screen_setup\"`",
+        ),
+        (
+            "\"std.*.read\" = \"recorded.read\"",
+            "only the last part of `std.*.read` can hold a `*`, as in `engine.\"screen_*\" = \"engine.desktop_screen_*\"`",
+        ),
+        (
+            "engine.\"*_*\" = \"engine.desktop_*\"",
+            "`engine.*_*` holds more than one `*`, but a line can match only one part of each name, as in `engine.\"screen_*\" = \"engine.desktop_screen_*\"`",
+        ),
+        (
+            "engine.\"screen_*\" = \"engine.desktop_screen\"",
+            "`engine.\"screen_*\"` names ports with a `*`, so its adapter needs one `*` too, standing for the same text, such as `engine.\"screen_*\" = \"engine.desktop_screen_*\"`",
+        ),
+        (
+            "engine.screen_setup = \"engine.desktop_*\"",
+            "`\"engine.desktop_*\"` holds a `*`, but `engine.screen_setup` names one port, so name the one adapter that fills it, such as `engine.screen_setup = \"engine.desktop_screen_setup\"`",
+        ),
+    ];
+
+    for (line, expected) in cases {
+        let text = format!("[package]\nname = \"game\"\n\n[target.desktop.adapters]\n{line}\n");
+        let error = Manifest::parse(&text, SourceId(1)).unwrap_err();
+
+        assert_eq!(error.message, expected, "{line}");
+        assert_eq!(error.span.line, 5, "{line}");
+    }
+}
+
+/// `adapters` under `[target.<name>]` is the table of ports, or else the
+/// old list of modules, which `croft check` reports.
+#[test]
+fn keeps_the_old_list_of_modules_for_the_check_to_report() {
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\n  adapters = [\"engine\", \"std.stdio_files\"]\n";
+    let manifest = Manifest::parse(text, SourceId(1)).unwrap();
+    let list = manifest
+        .target("desktop")
+        .unwrap()
+        .adapter_list
+        .clone()
+        .unwrap();
+
+    let modules: Vec<&str> = list.modules.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(modules, ["engine", "std.stdio_files"]);
+    assert_eq!((list.key.line, list.key.column), (5, 3));
+
+    let text = "[package]\nname = \"game\"\n\n[target.desktop]\nadapters = \"engine\"\n";
+    let error = Manifest::parse(text, SourceId(1)).unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "`adapters` under `[target.desktop]` is a table of its own, `[target.desktop.adapters]`, whose lines each name a port and the adapter that fills it, such as `engine.screen_setup = \"engine.desktop_screen_setup\"`"
+    );
+}
+
+/// A target picks its default standard adapters by the kind of machine its
+/// `cc` builds for.
+#[test]
+fn tells_which_compilers_build_for_wasi() {
+    for cc in [
+        "clang --target=wasm32-wasi",
+        "/opt/wasi-sdk/bin/clang",
+        "wasm32-wasi-clang -O2",
+        "clang -target wasm32-wasip1",
+    ] {
+        assert!(builds_for_wasi(Some(cc)), "{cc}");
+    }
+
+    for cc in [
+        None,
+        Some("cc"),
+        Some("zcc +zx"),
+        Some("clang --target=wasm32"),
+    ] {
+        assert!(!builds_for_wasi(cc), "{cc:?}");
+    }
 }

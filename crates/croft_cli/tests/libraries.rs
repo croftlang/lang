@@ -65,7 +65,7 @@ fn project(name: &str, settings: &str) -> Option<PathBuf> {
     fs::write(
         folder.join("croft.toml"),
         format!(
-            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"greeting.run\"\nnative = [\"greet.c\"]\n{settings}\nadapters = [\"native_greeter\"]\n"
+            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"greeting.run\"\nnative = [\"greet.c\"]\n{settings}\n\n[target.desktop.adapters]\ngreeting.number = \"native_greeter.number\"\n"
         ),
     )
     .unwrap();

@@ -5,4 +5,6 @@ name = "tasks"
 [target.test]
 main = "tests.run"
 tasks = 2
-adapters = ["memory_log"]
+
+[target.test.adapters]
+tests."*" = "memory_log.*"

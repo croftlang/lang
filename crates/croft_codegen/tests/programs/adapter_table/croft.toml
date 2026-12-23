@@ -1,0 +1,9 @@
+[package]
+name = "adapter_table"
+
+[target.test]
+main = "screen.run"
+
+[target.test.adapters]
+screen."draw_*" = "framed.framed_draw_*"
+screen.draw_title = "plain.title"

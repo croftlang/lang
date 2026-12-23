@@ -3,4 +3,6 @@ name = "kept_ranges"
 
 [target.test]
 main = "drawing.run"
-adapters = ["croft_drawer"]
+
+[target.test.adapters]
+drawing.draw = "croft_drawer.draw"

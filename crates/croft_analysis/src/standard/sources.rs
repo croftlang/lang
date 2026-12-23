@@ -19,9 +19,11 @@ pub fn standard_source_id(context: &str) -> SourceId {
 /// Adds the standard contexts written in Croft that the program needs:
 /// `std.console` always, those any file imports from, writes in front of a
 /// name, as in `std.time.Date`, or names in an `@adapter(...)`, any
-/// standard adapter module a target in croft.toml lists, such as
-/// `std.stdio_files`, and those these name in the same ways.
-pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
+/// standard module a target's adapters table in croft.toml names, such as
+/// `std.stdio_files`, and those these name in the same ways. Each module
+/// of `defaults`, the standard adapters that fill standard ports by
+/// default, is added once the program has a module whose ports it fills.
+pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String], defaults: &[&str]) {
     let mut imported: Vec<String> = vec![CONSOLE_CONTEXT.to_string()];
 
     for module in bound {
@@ -77,8 +79,37 @@ pub fn add_standard_sources(files: &mut Vec<File>, bound: &[String]) {
             }
         }
 
+        // The default adapters for this module's ports come with it.
+        for module in defaults {
+            if !added.iter().any(|added| added == module) && fills_ports_of(module, &name) {
+                imported.push(module.to_string());
+            }
+        }
+
         files.push(file);
     }
+}
+
+/// Whether the standard module of adapters `adapters` fills a port of the
+/// standard module `ports`, as `std.stdio_files` fills those of
+/// `std.files`.
+fn fills_ports_of(adapters: &str, ports: &str) -> bool {
+    let Some(source) = standard_source(adapters) else {
+        return false;
+    };
+
+    let Ok(file) = parse(source, standard_source_id(adapters)) else {
+        return false;
+    };
+
+    let items = file.contexts.iter().flat_map(|context| &context.items);
+
+    items.into_iter().any(|item| match item {
+        ContextItem::Function(function) => (function.adapted_port())
+            .and_then(|port| standard_context_in_front(&port))
+            .is_some_and(|context| context == ports),
+        _ => false,
+    })
 }
 
 /// The standard contexts written in Croft that `file` names without

@@ -1,0 +1,4 @@
+module plain
+
+@adapter(screen.draw_title)
+fn title(width: Int): Int { width }

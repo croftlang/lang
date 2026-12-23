@@ -1,8 +1,9 @@
-//! The C a target builds for the adapter modules it lists: each
-//! `[adapter.<module>]` table, the project's own and its packages', whose
-//! module the target lists in `croft.toml`. A table for a module the target
-//! doesn't list is left out, so a desktop build can link libpq while a
-//! Spectrum build of the same program never sees it. A module's table can
+//! The C a target builds for the modules of adapters it fills ports from:
+//! each `[adapter.<module>]` table, the project's own and its packages',
+//! whose module has an adapter the target's adapters table names. A table
+//! for a module the target takes no adapter from is left out, so a desktop
+//! build can link libpq while a Spectrum build of the same program never
+//! sees it. A module's table can
 //! also have a table for each machine, `[adapter.<module>.<machine>]`, whose
 //! C a target builds only when its `machine` is that one.
 
@@ -14,7 +15,7 @@ use croft_syntax::ast::Identifier;
 
 use crate::project::Project;
 
-/// The C the listed adapter modules need on one target.
+/// The C the modules of adapters a target uses need on it.
 #[derive(Debug, Default)]
 pub struct AdapterC {
     /// Each native file, and the name it's copied to beside the generated
@@ -27,7 +28,7 @@ pub struct AdapterC {
     pub libraries: Vec<String>,
 }
 
-/// The C for the adapter modules `target` lists, from the tables in the project's
+/// The C for the modules of adapters `target` fills ports from, from the tables in the project's
 /// croft.toml and its packages'. Fails when two native files would be
 /// copied to one name, or one would replace a file Croft writes.
 pub fn adapter_c(
@@ -35,7 +36,7 @@ pub fn adapter_c(
     program: &Program,
     target: &TargetConfig,
 ) -> Result<AdapterC, String> {
-    let listed = adapter_modules(program, target);
+    let used = adapter_modules(program, target);
     let mut needed = AdapterC::default();
 
     let Some(manifest) = program.manifest.as_ref() else {
@@ -56,7 +57,7 @@ pub fn adapter_c(
     for (prefix, package_name, folder, table) in own_tables.chain(package_tables) {
         // A table is named for its module as the package writes it, without
         // the package's name in front.
-        let lists = (listed.iter()).any(|module| {
+        let uses = (used.iter()).any(|module| {
             let package = program.contexts[module].package();
             let own_name = (package.and_then(|p| module.strip_prefix(p)))
                 .and_then(|rest| rest.strip_prefix('.'))
@@ -65,7 +66,7 @@ pub fn adapter_c(
             own_name == table.name.name && package == prefix
         });
 
-        if !lists {
+        if !uses {
             continue;
         }
 
@@ -100,14 +101,18 @@ pub fn adapter_c(
     Ok(needed)
 }
 
-/// The modules `target` lists that hold adapters.
+/// The modules `target` takes an adapter from, as `croft check` bound them.
 fn adapter_modules(program: &Program, target: &TargetConfig) -> Vec<String> {
-    (target.adapters.iter())
-        .filter(|module| {
-            (program.contexts.get(&module.name)).is_some_and(|m| !m.adapters.is_empty())
-        })
-        .map(|module| module.name.clone())
-        .collect()
+    let mut modules: Vec<String> = (program.facts.bindings.get(&target.name.name))
+        .into_iter()
+        .flatten()
+        .map(|(_, adapter)| adapter.context.clone())
+        .collect();
+
+    modules.sort();
+    modules.dedup();
+
+    modules
 }
 
 /// Adds a native file to copy as `copy_as`, unless the same file is there

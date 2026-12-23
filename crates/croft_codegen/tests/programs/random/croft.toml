@@ -4,9 +4,9 @@ name = "random"
 [target.test]
 main = "dice.roll_run"
 
-# The same rolls through the operating system's random numbers.
-adapters = ["std.seeded_random"]
+[target.test.adapters]
+std.random.between = "std.seeded_random.between"
 
+# The same rolls through the operating system's random numbers.
 [target.system]
 main = "dice.roll_run"
-adapters = ["std.system_random"]

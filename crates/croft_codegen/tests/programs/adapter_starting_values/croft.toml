@@ -5,15 +5,19 @@ name = "adapter_starting_values"
 [target.test]
 main = "shelves.run"
 
-# A list longer than its field's `Length` allows.
-adapters = ["good_shelf"]
+[target.test.adapters]
+shelves.count = "good_shelf.count"
 
+# A list longer than its field's `Length` allows.
 [target.long]
 main = "shelves.run"
 
-# A number outside its field's `Range`.
-adapters = ["long_shelf"]
+[target.long.adapters]
+shelves.count = "long_shelf.count"
 
+# A number outside its field's `Range`.
 [target.big]
 main = "shelves.run"
-adapters = ["big_shelf"]
+
+[target.big.adapters]
+shelves.count = "big_shelf.count"

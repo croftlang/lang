@@ -3,4 +3,6 @@ name = "known_arguments"
 
 [target.test]
 main = "tiles.run"
-adapters = ["pictures"]
+
+[target.test.adapters]
+tiles.load_tile = "pictures.load_tile"
