@@ -708,7 +708,7 @@ fn int_range_test(
 /// inside when it's at most `high - low`, and a number below `low` wraps
 /// round past that. An 8-bit machine works out a 32-bit comparison in a
 /// runtime call, so this does it in one call where `>=` and `<=` took two.
-fn one_comparison(value: &str, low: i64, high: i64) -> String {
+pub(super) fn one_comparison(value: &str, low: i64, high: i64) -> String {
     let unsigned = match is_atom(value) {
         true => format!("(unsigned long) {value}"),
         false => format!("(unsigned long) ({value})"),

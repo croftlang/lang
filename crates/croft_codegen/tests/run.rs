@@ -1460,6 +1460,92 @@ fn matches_whole_numbers() {
     run_program("number_patterns");
 }
 
+/// A `match` whose arms each give back a constant gives the same answers
+/// read from a table: strings, whole numbers, `Bool`s and variants, on an
+/// enum, on one that takes in another's variants, and on an `Int` with
+/// gaps, numbers below 0 and numbers past the arms.
+#[test]
+fn matches_constants_from_tables() {
+    run_program("match_tables");
+}
+
+/// Those matches are written as a lookup in a table, tested first only
+/// where the subject can be past the numbers the arms name, and a match
+/// with three arms or numbers far apart stays a chain of tests.
+#[test]
+fn writes_matches_of_constants_as_tables() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/match_tables");
+    let output = generate(&source, "test", "match_table_shapes");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c is written");
+
+    let body = |name: &str| {
+        let start = (program.find(&format!("\nvoid depot_{name}(")))
+            .unwrap_or_else(|| panic!("`{name}` is written"));
+        let end = program[start + 1..].find("\n}\n").expect("it ends") + start + 1;
+
+        program[start..end].to_string()
+    };
+
+    let label = body("label");
+    assert!(
+        label.contains("static const char *const croft_table[10] = {")
+            && label.contains("croft_string_set(croft_table[p_crate], CROFT_OUT((*out)));")
+            && !label.contains("if ("),
+        "{label}"
+    );
+
+    let price = body("price");
+    assert!(
+        price.contains("static const croft_int croft_table[8] = {")
+            && price.contains("70000L, -3, 12, 4, 9, 9, 9, 0")
+            && price.contains("(*out) = croft_table[p_crate - 1];")
+            && price.contains("if (p_crate >= 1 && p_crate <= 8) {"),
+        "{price}"
+    );
+
+    // Every variant the arms name gives back `true`, so only the test is left.
+    let sour = body("sour");
+    assert!(
+        !sour.contains("croft_table") && sour.contains("if (p_crate >= 2 && p_crate <= 5) {"),
+        "{sour}"
+    );
+
+    assert!(body("turned").contains("static const depot_Heading croft_table[4] = {"));
+    assert!(body("steps").contains("(*out) = croft_table[p_move];"));
+
+    let crate_at = body("crate_at");
+    assert!(
+        crate_at.contains("if ((unsigned long) p_n <= 8UL) {")
+            && crate_at.contains("(*out) = croft_table[(int) p_n];"),
+        "{crate_at}"
+    );
+
+    let shelf = body("shelf");
+    assert!(
+        shelf.contains("11, 12, 99, 14, 15, 99, 17")
+            && shelf.contains("croft_table[(int) p_n - 1]"),
+        "{shelf}"
+    );
+
+    assert!(body("tilt").contains("croft_table[v_n + 2]"));
+
+    let dock = body("dock");
+    assert!(
+        dock.contains("(*out) = croft_table[v_bay - 1];") && !dock.contains("if ("),
+        "{dock}"
+    );
+
+    for chain in ["few", "far"] {
+        let chain = body(chain);
+        assert!(
+            !chain.contains("croft_table") && chain.contains("else if ("),
+            "{chain}"
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A value of an included enum keeps its variant wherever it becomes the
 /// enum that includes it, which numbers its variants another way: results,
 /// arguments, `let`s, fields, list items, `match` arms, `Some`, `Ok` and

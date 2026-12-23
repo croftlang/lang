@@ -2,7 +2,8 @@
 //! ends the loop around it. A last arm of `_` is the final `else`. A
 //! pattern inside another's brackets or braces adds its own test with `&&`.
 //! A whole number is tested with `==`, and a struct only by the patterns
-//! for its fields.
+//! for its fields. Arms that each give back a constant may be written as a
+//! table instead (`lookup.rs`).
 
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::Type;
@@ -139,6 +140,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Writes each arm's test and body, each body's value into `result`
     /// when given.
     fn arms(&mut self, subject: &Expr, arms: &[MatchArm], ty: &Type, result: Option<&str>) {
+        let range = self.range_of(subject);
         let (subject, subject_type) = self.eval(subject, None);
 
         // A number worked out, such as `n * 2`, is worked out once, when
@@ -151,6 +153,13 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
             false => subject,
         };
+
+        // Arms that each give back a constant can be a table instead.
+        if let Some(result) = result {
+            if self.match_table(&subject, &subject_type, range, arms, ty, result) {
+                return;
+            }
+        }
 
         for (index, arm) in arms.iter().enumerate() {
             let (test, bindings) = self.arm_test(&subject, &subject_type, &arm.pattern);

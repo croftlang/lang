@@ -1,0 +1,248 @@
+// Matches whose every arm gives back a constant, which the C reads from a
+// table instead of testing each arm in turn: on an enum giving back
+// strings, whole numbers, `Bool`s and variants, on an enum that takes in
+// another's variants, on an `Int` with `_` for the numbers no arm names,
+// one with gaps and one below 0, and on an `Int` whose `Range` has an arm
+// for every number. A match with only three arms, and one whose numbers are
+// far apart, stay tests. Each value depends on the arguments, so the C
+// works it out while running.
+module depot
+
+import { arguments } from std.console
+
+error WrongAnswer
+
+enum Crate {
+  Apples,
+  Pears,
+  Plums,
+  Cherries,
+  Lemons,
+  Limes,
+  Melons,
+  Grapes,
+  Figs,
+  Dates
+}
+
+enum Heading {
+  North,
+  East,
+  South,
+  West
+}
+
+enum Move {
+  Stay,
+  ..Heading
+}
+
+// Strings, one longer than the others, kept as pointers to their text.
+fn label(crate: Crate): String {
+  match crate {
+    Crate.Apples -> "apples"
+    Crate.Pears -> "pears"
+    Crate.Plums -> "plums"
+    Crate.Cherries -> "cherries"
+    Crate.Lemons -> "lemons"
+    Crate.Limes -> "limes"
+    Crate.Melons -> "melons"
+    Crate.Grapes -> "grapes"
+    Crate.Figs -> "figs"
+    Crate.Dates -> "a box of dates"
+  }
+}
+
+// Whole numbers too big for 16 bits and below 0, with `_` for the rest.
+fn price(crate: Crate): Int {
+  match crate {
+    Crate.Pears -> 70000
+    Crate.Plums -> -3
+    Crate.Cherries -> 12
+    Crate.Lemons -> 4
+    Crate.Figs -> 0
+    _ -> 9
+  }
+}
+
+fn sour(crate: Crate): Bool {
+  match crate {
+    Crate.Plums -> true
+    Crate.Cherries -> true
+    Crate.Lemons -> true
+    Crate.Limes -> true
+    _ -> false
+  }
+}
+
+fn turned(heading: Heading): Heading {
+  match heading {
+    Heading.North -> Heading.East
+    Heading.East -> Heading.South
+    Heading.South -> Heading.West
+    Heading.West -> Heading.North
+  }
+}
+
+// `Move` numbers `Heading`'s variants after its own `Stay`.
+fn steps(move: Move): Int {
+  match move {
+    Stay -> 0
+    North -> 10
+    East -> 20
+    South -> 30
+    West -> 40
+  }
+}
+
+// An `Int` from the arguments, which may be any number.
+fn crate_at(n: Int): Crate {
+  match n {
+    0 -> Crate.Apples
+    1 -> Crate.Pears
+    2 -> Crate.Plums
+    3 -> Crate.Cherries
+    4 -> Crate.Lemons
+    5 -> Crate.Limes
+    6 -> Crate.Melons
+    7 -> Crate.Grapes
+    8 -> Crate.Figs
+    _ -> Crate.Dates
+  }
+}
+
+fn heading_at(n: Int): Heading {
+  if n == 0 {
+    Heading.West
+  }
+  Heading.East
+}
+
+fn move_at(n: Int): Move {
+  if n == 0 {
+    Move.West
+  }
+  Move.North
+}
+
+// A gap at 3 and 6, which takes `_`'s value.
+fn shelf(n: Int): Int {
+  match n {
+    1 -> 11
+    2 -> 12
+    4 -> 14
+    5 -> 15
+    7 -> 17
+    _ -> 99
+  }
+}
+
+// Numbers below 0.
+fn tilt(n: Int): String {
+  match n {
+    -2 -> "far left"
+    -1 -> "left"
+    0 -> "level"
+    1 -> "right"
+    2 -> "far right"
+    _ -> "off"
+  }
+}
+
+// Every number of the `Range` has an arm, so it needs no test.
+fn dock(bay: Int & Range(1, 5)): Int {
+  match bay {
+    1 -> 100
+    2 -> 200
+    3 -> 300
+    4 -> 400
+    5 -> 500
+  }
+}
+
+// Three arms are smaller as tests.
+fn few(crate: Crate): Int {
+  match crate {
+    Crate.Apples -> 1
+    Crate.Pears -> 2
+    _ -> 3
+  }
+}
+
+// Numbers far apart would make a table of mostly `_`.
+fn far(n: Int): Int {
+  match n {
+    1 -> 1
+    100 -> 2
+    1000 -> 3
+    10000 -> 4
+    _ -> 5
+  }
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  let zero = arguments().length()
+
+  check(label(crate_at(zero)) == "apples")?
+  check(label(crate_at(zero + 3)) == "cherries")?
+  check(label(crate_at(zero + 9)) == "a box of dates")?
+  check(label(crate_at(zero - 1)) == "a box of dates")?
+  check(label(crate_at(zero + 70000)) == "a box of dates")?
+  check(label(crate_at(zero + 8)).length() == 4)?
+
+  check(price(crate_at(zero + 1)) == 70000)?
+  check(price(crate_at(zero + 2)) == -3)?
+  check(price(crate_at(zero + 8)) == 0)?
+  check(price(crate_at(zero + 6)) == 9)?
+  check(price(crate_at(zero)) == 9)?
+
+  check(sour(crate_at(zero + 5)))?
+  check(!sour(crate_at(zero + 7)))?
+  check(!sour(crate_at(zero)))?
+
+  check(turned(turned(turned(heading_at(zero)))) == Heading.South)?
+  check(turned(heading_at(zero + 2)) == Heading.South)?
+
+  check(steps(Move.Stay) + steps(move_at(zero)) == 40)?
+  check(steps(move_at(zero + 1)) == 10)?
+
+  check(shelf(zero + 1) == 11)?
+  check(shelf(zero + 3) == 99)?
+  check(shelf(zero + 6) == 99)?
+  check(shelf(zero + 7) == 17)?
+  check(shelf(zero) == 99)?
+  check(shelf(zero + 8) == 99)?
+  check(shelf(zero - 2147483647) == 99)?
+
+  check(tilt(zero - 2) == "far left")?
+  check(tilt(zero - 3) == "off")?
+  check(tilt(zero) == "level")?
+  check(tilt(zero + 2) == "far right")?
+  check(tilt(zero + 3) == "off")?
+
+  // A match in the middle of a value, whose result is kept in a temporary.
+  let room = match crate_at(zero + 4) {
+    Crate.Lemons -> 1
+    Crate.Limes -> 2
+    Crate.Melons -> 3
+    Crate.Grapes -> 4
+    _ -> 5
+  } + zero
+  check(room == 1)?
+
+  check(dock(zero + 1) == 100)?
+  check(dock(zero + 5) == 500)?
+
+  check(few(crate_at(zero + 1)) == 2)?
+  check(few(crate_at(zero + 4)) == 3)?
+
+  check(far(zero + 1000) == 3)?
+  check(far(zero + 999) == 5)?
+}

@@ -1,0 +1,5 @@
+[package]
+name = "match_tables"
+
+[target.test]
+main = "depot.run"
