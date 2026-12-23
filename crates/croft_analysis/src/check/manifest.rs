@@ -149,7 +149,11 @@ impl<'a> Checker<'a> {
             let mut added = false;
 
             for port in &reached {
-                if filling.contains_key(port) || !self.is_standard_port(port) {
+                // A port a line names, even one whose adapter is reported
+                // as wrong, doesn't take the default as well.
+                let named = filling.contains_key(port) || mapped.contains(port);
+
+                if named || !self.is_standard_port(port) {
                     continue;
                 }
 
@@ -166,6 +170,10 @@ impl<'a> Checker<'a> {
                     let Some(filled_port) = self.adapted_port(context, each) else {
                         continue;
                     };
+
+                    if mapped.contains(&filled_port) {
+                        continue;
+                    }
 
                     let filled = Filled {
                         adapter: Resolved {

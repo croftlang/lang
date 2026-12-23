@@ -502,6 +502,25 @@ fn recorded_files() -> String {
         .replace("native croft_files_", "native recorded_")
 }
 
+/// A `*` line that names adapters a module doesn't have still fills those
+/// ports, so the module's own errors are all that's reported, and the
+/// standard adapters don't fill them by default behind its back.
+#[test]
+fn a_wildcard_with_missing_adapters_doesnt_take_the_default_too() {
+    let recorded = "module recorded\n\nimport { FileError } from std.files\n\n\
+        @adapter(std.files.write)\nfn write(path: String, data: Bytes): Result<Unit, FileError> {\n  Ok(Unit)\n}\n";
+    let source = format!("{COPIES}{recorded}");
+    let toml = "[package]\nname = \"copies\"\n\n[target.desktop]\nmain = \"copies.run\"\n\n\
+        [target.desktop.adapters]\nstd.files.\"*\" = \"recorded.*\"\n";
+
+    let errors = check_source(&source, toml);
+
+    assert_eq!(
+        errors,
+        ["8: `std.files.\"*\" = \"recorded.*\"` under `[target.desktop.adapters]` needs adapters that `recorded` doesn't have: `read`, `read_part`, `size`, `append`, `exists`, `remove`, `list`, `make_folder`, `copy`, `rename`, `open`, `read_from` and `close`. Write them in `recorded`, or give each of those ports a line of its own"]
+    );
+}
+
 /// `std.stdio_files` keeps its open files in its C, so a target takes
 /// all of `std.files` from it, by default or by its lines, or none.
 #[test]

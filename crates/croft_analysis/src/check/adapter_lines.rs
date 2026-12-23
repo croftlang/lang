@@ -61,6 +61,8 @@ impl<'a> Checker<'a> {
                 continue;
             }
 
+            let mut missing: Vec<(Port, String)> = Vec::new();
+
             for (port, text) in self.line_ports(target, line) {
                 if exact.contains(&port) {
                     continue;
@@ -79,14 +81,76 @@ impl<'a> Checker<'a> {
 
                 let adapter = line.adapter.name.replacen('*', &text, 1);
 
+                // Adapters the module doesn't have are reported together,
+                // in one message for the line.
+                if self.is_missing_adapter(&adapter) {
+                    missing.push((port, adapter));
+                    continue;
+                }
+
                 if let Some(adapter) = self.line_adapter(target, line, &port, &adapter) {
                     let source = Source::Line(index);
                     filling.insert(port, Filled { adapter, source });
                 }
             }
+
+            self.report_missing_adapters(target, line, &missing);
         }
 
         (filling, mapped)
+    }
+
+    /// Whether `adapter`, written in full, names nothing in a module the
+    /// program has: no adapter and no other function.
+    fn is_missing_adapter(&self, adapter: &str) -> bool {
+        let (module, name) = last_part(adapter);
+
+        let Some(context) = self.program.contexts.get(module) else {
+            return false;
+        };
+
+        let adapts = (context.adapters.iter()).any(|decl| decl.name.name == name);
+        let is_function = (context.functions.iter()).any(|function| function.name.name == name);
+
+        !adapts && !is_function
+    }
+
+    /// The error for the adapters a line with a `*` names that its module
+    /// doesn't have, once for the line. One alone gets the message any
+    /// line gets.
+    fn report_missing_adapters(
+        &mut self,
+        target: &TargetConfig,
+        line: &AdapterLine,
+        missing: &[(Port, String)],
+    ) {
+        if let [(port, adapter)] = missing {
+            self.line_adapter(target, line, port, adapter);
+            return;
+        }
+
+        let Some((_, first)) = missing.first() else {
+            return;
+        };
+
+        let (module, _) = last_part(first);
+
+        let names: Vec<String> = (missing.iter())
+            .map(|(_, adapter)| format!("`{}`", last_part(adapter).1))
+            .collect();
+
+        let names = match &names[..] {
+            [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+            [] => String::new(),
+        };
+
+        let message = format!(
+            "`{}` under `[target.{}.adapters]` needs adapters that `{module}` doesn't have: {names}. Write them in `{module}`, or give each of those ports a line of its own",
+            line.written(),
+            target.name.name,
+        );
+
+        self.error(message, line.adapter.span);
     }
 
     /// The port a line with no `*` names, reporting a key that doesn't
