@@ -1286,18 +1286,32 @@ the same parameter types and the same result, as a function must to fit a
 named signature. It can leave the constraints out, and then it keeps the
 port's. If it writes them, they're the port's, in any order, and every name
 in them is one its own module can see. Adapters usually sit in a module of
-their own, such as Snake's `platform`, which draws with native C:
+their own, such as Snake's `text_screen`, which draws with native C:
 
 ```croft
-module platform
+module text_screen
 
 import { Tile } from snake
 
-@adapter(snake.tile)
+@adapter(snake.tile, native: "terminal.c")
 fn tile(column: Int & Range(0, 39), row: Int & Range(0, 23), tile: Tile) {
   native text_tile(column, row, tile)
 }
 ```
+
+An adapter that calls a [native](#native) names the C file that holds it
+after its port, with `native:`, and the C libraries that file calls with
+`libraries:`, in either order. Each takes a string or a list of strings:
+`@adapter(engine.screen_clear, native: ["../platform/desktop.c",
+"../platform/desktop_croft.c"], libraries: ["sdl3"])`. A path is read from
+the folder of the adapter's own `.croft` file, and must stay inside the
+project, or inside the package for a package's adapter. A file that isn't
+there is a `croft check` error at its string. A helper file that the
+adapter's C calls goes in the same list. A target builds the C of the
+adapters it takes, each file once however many adapters name it, and links
+their libraries once each, so a Spectrum target never sees a desktop's SDL
+files. Every `.h` in the folder of a C file it builds is copied beside it,
+so headers need no line.
 
 An adapter counts as `@io` without writing it, and keeps anything it needs
 between calls in [module state](#module-state). Each target says which
@@ -1324,6 +1338,10 @@ line in the table fills it with another. A module of adapters with module
 state, or a standard one whose C keeps state, fills all of its ports on a
 target or none, since its adapters share that state.
 
+C for one machine goes on an adapter of its own, which that machine's
+target takes. A target's old `native` and `libraries` settings, and the old
+`[adapter.<name>]` tables, are errors that show the decorator to write.
+
 ### Starting value
 What a field holds when it is left out, written after its type and
 constraints: `lives: Int & Range(0, 9) = 3`. Any struct may give its fields
@@ -1348,7 +1366,8 @@ own C type, and `program.h` has a `#define` naming each number.
 `CROFT_USES_` and the native's name, such as `CROFT_USES_text_tile`, for
 each one the program still calls once unused functions are left out. Native
 C can wrap a native in `#ifdef` with it, so programs that never call it
-don't carry its code.
+don't carry its code. The C that defines a native is in a file the adapter
+names with `native:`, which a target builds when it takes that adapter.
 
 ### Source file
 A file of Croft code, ending in `.croft`, or in `.cro` on machines whose file
@@ -1372,8 +1391,13 @@ tariffs`, and its other modules with the package's name in front:
 `import { duty } from tariffs.customs`. Inside the package, its modules name
 each other without it, and import its root module by the package's name.
 Only the modules the program reaches are read, and the package's targets are
-left out. Its `[adapter.<name>]` tables come with it, so a
-program builds the C an adapter needs only on targets that use it. A package can list packages of its own. The program gets one version of each,
+left out. Its adapters name their C in their decorators, read from the
+package's own files, so a program builds the C an adapter needs only on
+targets that take it. A package's C is copied with the package's name in
+front, `tariffs_rates.c`, so two packages can each have a `rates.c`, unless
+the file's name starts with it already. A header named that way, such as
+`tariffs_rates.h`, is included by one name whether the package is built
+alone or by a program. A package can list packages of its own. The program gets one version of each,
 the highest of the lowest versions asked for.
 
 ### Lock file
@@ -1404,22 +1428,25 @@ they can change when the program does.
 is about the build rather than the program's code: the program's name, and
 for each target the adapter that fills each port (a
 `[target.test.adapters]` table with lines such as `snake.pressed =
-"scripted_controls.pressed"`), the C files holding its native functions, the
+"scripted_controls.pressed"`), the folders that hold the C libraries its
+adapters link (`include_folders` and `library_folders`), the
 number of task slots (`tasks`), the server's timeouts
 (`[target.desktop.server]`), and, only when it starts somewhere other than
 the root module's `main`, the function it starts at (`main = "checks.run"`).
 The old `adapters = [...]` list of modules is an error that shows the table
-to write instead. Sizes aren't set there: the old `strings_length`
+to write instead. The C a target builds comes from the adapters it takes
+(see Adapter), so a target's old `native` and `libraries` settings and the
+old `[adapter.<name>]` tables are errors that show the `@adapter(...)` line
+to write. Sizes aren't set there: the old `strings_length`
 and `bytes_length` settings are errors that say to write a `Length` where
 one is needed (see Capacity). A project without a croft.toml runs its root
 module's `main` on `desktop`.
 
 ### Machine
 What a target builds for, named by its `machine` setting (`machine =
-"spectrum"`). An adapter's `[adapter.<name>]` table can have a table for each
-machine (`[adapter.NativeDisplay.spectrum]`) with the C it needs there only,
-and a target that uses the adapter builds the adapter's own C and the C for
-its machine. Such a target has to say which machine it's for. The kind of
+"spectrum"`). C that only one machine needs goes on an adapter of its own,
+such as `spectrum_screen.clear` with `native: "spectrum.c"`, and that
+machine's target takes it in its adapters table. The kind of
 machine its `cc` builds for picks the standard adapters that fill standard
 ports by default: the machine Croft runs on, WASI, or any other.
 
