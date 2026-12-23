@@ -14,6 +14,10 @@
 //!   telling which decorator it's about, so the decorators are only put in
 //!   order along each line, and the lines stay where they are.
 //!
+//! A decorator whose arguments run over several lines, such as
+//! `@adapter(` with its port and `native:` files below it and `)` on a
+//! line of its own, moves as one line would.
+//!
 //! A comment above the first decorator is the declaration's doc, so it
 //! stays above them all, and lines aren't moved when that would put
 //! another comment there. A group with a blank line or a `/* */` comment
@@ -38,19 +42,23 @@ const ORDER: [&str; 7] = [
     "io",
 ];
 
-/// One line of decorators, with the comment lines directly above it.
+/// One line of decorators, with the comment lines directly above it. A
+/// decorator whose arguments run over several lines is one line here,
+/// holding its lines joined by line breaks.
 struct Line<'a> {
     /// The `//` comment lines between the line above and this one.
     comments: Vec<&'a str>,
     /// Each decorator on the line as written, such as `@adapter(console.print)`.
-    decorators: Vec<&'a str>,
+    decorators: Vec<String>,
     /// The comment at the end of the line, with the space before it.
     trailing: &'a str,
 }
 
 impl Line<'_> {
     /// The line written out with `decorators` on it.
-    fn written(&self, decorators: &[&str]) -> String {
+    fn written(&self, decorators: &[&String]) -> String {
+        let decorators: Vec<&str> = decorators.iter().map(|d| d.as_str()).collect();
+
         format!("{}{}", decorators.join(", "), self.trailing)
     }
 }
@@ -137,12 +145,30 @@ fn read_group<'a>(
 
         if starts.contains(&at) {
             match split_line(line) {
-                Some((decorators, trailing)) => group.push(Line {
+                Some((decorators, trailing, 0)) => group.push(Line {
                     comments: std::mem::take(&mut comments),
-                    decorators,
+                    decorators: decorators.into_iter().map(str::to_string).collect(),
                     trailing,
                 }),
-                None => safe = false,
+                // A decorator alone on its line whose brackets close on a
+                // later line, on a `)` of its own, moves as one.
+                Some((decorators, "", open)) if decorators.len() == 1 => {
+                    match closing_line(lines, at, open) {
+                        Some(close) => {
+                            let whole = lines[at..=close].join("\n");
+
+                            group.push(Line {
+                                comments: std::mem::take(&mut comments),
+                                decorators: vec![whole],
+                                trailing: "",
+                            });
+
+                            at = close;
+                        }
+                        None => safe = false,
+                    }
+                }
+                _ => safe = false,
             }
 
             at += 1;
@@ -172,28 +198,88 @@ fn read_group<'a>(
     (safe.then_some(group), end)
 }
 
-/// The decorators on a laid-out line, each as written, and the comment at
-/// its end with the space before it. `None` when the line holds anything
-/// else, such as the declaration.
-fn split_line(line: &str) -> Option<(Vec<&str>, &str)> {
+/// The line after a decorator's opening line, `start`, where its
+/// brackets close, when that line is `)` and nothing else. `open` is how
+/// many brackets the opening line left open.
+fn closing_line(lines: &[&str], start: usize, open: i32) -> Option<usize> {
+    let mut depth = open;
+
+    for (at, line) in lines.iter().enumerate().skip(start + 1) {
+        depth += bracket_change(line)?;
+
+        if depth == 0 {
+            return (line.trim() == ")").then_some(at);
+        }
+
+        if depth < 0 {
+            return None;
+        }
+    }
+
+    None
+}
+
+/// How many brackets `line` opens, less those it closes, leaving out those
+/// inside strings and after a `//` comment. `None` when a string doesn't
+/// end on the line.
+fn bracket_change(line: &str) -> Option<i32> {
+    let mut depth = 0;
+    let mut characters = line.char_indices();
+
+    while let Some((index, c)) = characters.next() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            '"' => skip_string(&mut characters)?,
+            '/' if line[index..].starts_with("//") => break,
+            _ => {}
+        }
+    }
+
+    Some(depth)
+}
+
+/// Moves `characters` past the end of a string whose opening quote was
+/// just read, or gives `None` when it doesn't end on the line.
+fn skip_string(characters: &mut std::str::CharIndices) -> Option<()> {
+    while let Some((_, c)) = characters.next() {
+        match c {
+            '\\' => {
+                characters.next();
+            }
+            '"' => return Some(()),
+            _ => {}
+        }
+    }
+
+    None
+}
+
+/// The decorators on a laid-out line, each as written, the comment at its
+/// end with the space before it, and how many brackets it leaves open for
+/// a later line to close. `None` when the line holds anything else, such
+/// as the declaration.
+fn split_line(line: &str) -> Option<(Vec<&str>, &str, i32)> {
     let mut decorators = Vec::new();
     let mut depth = 0i32;
     let mut item_start = 0;
     let mut code_end = line.len();
+    let mut characters = line.char_indices();
 
-    for (index, c) in line.char_indices() {
+    while let Some((index, c)) = characters.next() {
         match c {
-            '(' => depth += 1,
-            ')' => depth -= 1,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
             ',' if depth == 0 => {
                 decorators.push(line[item_start..index].trim());
                 item_start = index + 1;
             }
-            '/' if depth == 0 && line[index..].starts_with("//") => {
+            '/' if line[index..].starts_with("//") => {
                 code_end = index;
                 break;
             }
-            '"' | '\'' => return None,
+            '"' => skip_string(&mut characters)?,
+            '\'' => return None,
             _ => {}
         }
     }
@@ -205,7 +291,7 @@ fn split_line(line: &str) -> Option<(Vec<&str>, &str)> {
 
     let readable = (decorators.iter()).all(|d| d.starts_with('@') && rank(d).is_some());
 
-    readable.then_some((decorators, trailing))
+    readable.then_some((decorators, trailing, depth))
 }
 
 /// Where the decorator `@name` or `@name(...)` comes in the order.
@@ -219,7 +305,7 @@ fn rank(decorator: &str) -> Option<usize> {
 /// The group's lines written out in order, or `None` when it has nothing
 /// to put in order.
 fn order_group(group: &[Line]) -> Option<Vec<String>> {
-    let by_rank = |d: &&str| rank(d).unwrap_or(ORDER.len());
+    let by_rank = |d: &&String| rank(d).unwrap_or(ORDER.len());
 
     if group.is_empty() {
         return None;
@@ -232,7 +318,7 @@ fn order_group(group: &[Line]) -> Option<Vec<String>> {
 
     if group.len() > 1 && one_each {
         let mut lines: Vec<&Line> = group.iter().collect();
-        lines.sort_by_key(|line| by_rank(&line.decorators[0]));
+        lines.sort_by_key(|line| by_rank(&&line.decorators[0]));
 
         // A comment moved above the first decorator would become the
         // declaration's doc, so that group stays as it was.
@@ -242,15 +328,16 @@ fn order_group(group: &[Line]) -> Option<Vec<String>> {
 
         for line in lines {
             written.extend(line.comments.iter().map(|comment| comment.to_string()));
-            written.push(line.written(&line.decorators));
+            let decorators: Vec<&String> = line.decorators.iter().collect();
+            written.push(line.written(&decorators));
         }
 
         return Some(written);
     }
 
     if group.len() > 1 && !has_comments {
-        let mut all: Vec<&str> = (group.iter())
-            .flat_map(|line| line.decorators.iter().copied())
+        let mut all: Vec<&String> = (group.iter())
+            .flat_map(|line| line.decorators.iter())
             .collect();
         all.sort_by_key(by_rank);
 
@@ -266,7 +353,7 @@ fn order_group(group: &[Line]) -> Option<Vec<String>> {
     }
 
     for line in group {
-        let mut decorators = line.decorators.clone();
+        let mut decorators: Vec<&String> = line.decorators.iter().collect();
         decorators.sort_by_key(by_rank);
 
         written.extend(line.comments.iter().map(|comment| comment.to_string()));
@@ -289,7 +376,7 @@ pub(crate) fn pieces(text: &str) -> Vec<String> {
         }
 
         match split_line(line).filter(|_| starts.contains(&index)) {
-            Some((decorators, trailing)) => {
+            Some((decorators, trailing, _)) => {
                 pieces.extend(decorators.iter().map(|d| d.to_string()));
 
                 if !trailing.is_empty() {
