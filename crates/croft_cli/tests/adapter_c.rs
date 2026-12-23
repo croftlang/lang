@@ -19,7 +19,8 @@ const GREETER: [(&str, &str); 7] = [
         "croft.toml",
         "[package]\nname = \"greetings\"\nversion = \"0.1.0\"\n\n\
          [adapter.native_greeter]\nnative = [\"greet.c\", \"offset.h\"]\nlibraries = [\"greet\"]\n\n\
-         [target.desktop]\nmain = \"tests.run\"\ninclude_folders = [\"vendor/include\"]\nlibrary_folders = [\"vendor/lib\"]\nadapters = [\"native_greeter\"]\n",
+         [target.desktop]\nmain = \"tests.run\"\ninclude_folders = [\"vendor/include\"]\nlibrary_folders = [\"vendor/lib\"]\n\n\
+         [target.desktop.adapters]\ngreeting.number = \"native_greeter.number\"\n",
     ),
     (
         "greeting.croft",
@@ -73,11 +74,15 @@ greetings = { path = \"../greeter\" }
 main = \"till.run\"
 include_folders = [\"../greeter/vendor/include\"]
 library_folders = [\"../greeter/vendor/lib\"]
-adapters = [\"greetings.native_greeter\"]
+
+[target.desktop.adapters]
+greetings.greeting.number = \"greetings.native_greeter.number\"
 
 [target.plain]
 main = \"till.run\"
-adapters = [\"greetings.plain_greeter\"]
+
+[target.plain.adapters]
+greetings.greeting.number = \"greetings.plain_greeter.number\"
 ";
 
 /// A fresh folder with `shop` and `greeter` beside it, the library built
@@ -227,7 +232,8 @@ const FREIGHT: [(&str, &str); 8] = [
          [adapter.native_display]\nnative = [\"c/board.c\", \"c/board.h\"]\n\n\
          [adapter.native_display.desktop]\nnative = [\"c/desktop.c\"]\n\n\
          [adapter.native_display.terminal]\nnative = [\"c/terminal.c\"]\n\n\
-         [target.own]\nmain = \"dispatch.run\"\nmachine = \"terminal\"\nadapters = [\"native_display\"]\n",
+         [target.own]\nmain = \"dispatch.run\"\nmachine = \"terminal\"\n\n\
+         [target.own.adapters]\ndispatch.bay = \"native_display.bay\"\n",
     ),
     (
         "dispatch.croft",
@@ -272,12 +278,16 @@ freight = { path = \"../freight\" }
 [target.desktop]
 main = \"gate.run\"
 machine = \"desktop\"
-adapters = [\"freight.native_display\"]
+
+[target.desktop.adapters]
+freight.dispatch.bay = \"freight.native_display.bay\"
 
 [target.terminal]
 main = \"gate.run\"
 machine = \"terminal\"
-adapters = [\"freight.native_display\"]
+
+[target.terminal.adapters]
+freight.dispatch.bay = \"freight.native_display.bay\"
 ";
 
 /// A program that prints the bay the bound display gives.
@@ -373,8 +383,8 @@ fn a_package_target_builds_the_c_for_its_machine() {
     fs::remove_dir_all(root).ok();
 }
 
-/// `croft check` stops a target that lists the adapter without saying
-/// which machine it's for, where it lists it. A machine whose name is in the
+/// `croft check` stops a target that takes the adapter without saying
+/// which machine it's for, at the line that names it. A machine whose name is in the
 /// target's is the one it suggests.
 #[test]
 fn reports_a_target_without_a_machine_at_its_binding() {
@@ -393,9 +403,81 @@ fn reports_a_target_without_a_machine_at_its_binding() {
 
     assert!(!checked.status.success(), "{out}");
     assert!(
-        errors.contains("croft.toml:14:12: error: `freight.native_display` has C for the machines `desktop` and `terminal`, but target `terminal` doesn't say which machine it's for: add one under `[target.terminal]`, such as `machine = \"terminal\"`"),
+        errors.contains("croft.toml:18:25: error: `freight.native_display` has C for the machines `desktop` and `terminal`, but target `terminal` doesn't say which machine it's for: add one under `[target.terminal]`, such as `machine = \"terminal\"`"),
         "{errors}"
     );
 
     fs::remove_dir_all(root).ok();
+}
+
+/// A program that reads the clock and calls nothing else of the standard
+/// library, with no adapters table.
+const CLOCK_ONLY: &str = "\
+import { print } from std.console
+import { now } from std.time
+
+@io
+fn main() {
+  let at = now()
+
+  if at.hour < 24 {
+    print(\"ticked\")
+  }
+}
+";
+
+/// A target fills a standard port by default only when it reaches it, so
+/// a program that only reads the clock builds the clock's C and nothing of
+/// the files' or of libcurl, and isn't linked with `-lcurl`.
+#[test]
+fn builds_only_the_standard_adapters_a_target_reaches() {
+    let folder = std::env::temp_dir().join(format!("croft_cli_clock_only_{}", std::process::id()));
+    fs::remove_dir_all(&folder).ok();
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("main.croft"), CLOCK_ONLY).unwrap();
+
+    // A C compiler that writes down how it was called, then builds.
+    let log = folder.join("cc.log");
+    let cc = folder.join("logging-cc");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nexec cc \"$@\"\n",
+        log.display()
+    );
+    fs::write(&cc, script).unwrap();
+
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let ran = Command::new(env!("CARGO_BIN_EXE_croft"))
+        .arg("run")
+        .arg(&folder)
+        .env("CC", &cc)
+        .env("PKG_CONFIG", folder.join("no-pkg-config"))
+        .output()
+        .expect("croft runs");
+    let (out, errors) = printed(&ran);
+
+    assert!(ran.status.success(), "{out}{errors}");
+    assert_eq!(out, "ticked\n");
+
+    let called = fs::read_to_string(&log).unwrap();
+
+    assert!(called.contains("croft_time.c"), "{called}");
+
+    for left_out in ["croft_files.c", "croft_http.c", "croft_server.c", "-lcurl"] {
+        assert!(!called.contains(left_out), "{left_out}: {called}");
+    }
+
+    let written: Vec<String> = fs::read_dir(folder.join("target/croft/desktop"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|file| file.ends_with(".c"))
+        .collect();
+
+    let mut written = written;
+    written.sort();
+
+    assert_eq!(written, ["croft_runtime.c", "croft_time.c", "program.c"]);
+
+    fs::remove_dir_all(folder).ok();
 }

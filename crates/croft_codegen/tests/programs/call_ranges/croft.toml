@@ -3,4 +3,6 @@ name = "call_ranges"
 
 [target.test]
 main = "rolls.run"
-adapters = ["loaded_dice"]
+
+[target.test.adapters]
+rolls.roll = "loaded_dice.roll"

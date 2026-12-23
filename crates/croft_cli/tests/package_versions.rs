@@ -432,7 +432,7 @@ fn says_when_a_package_it_uses_has_native_c() {
 
     assert!(added.status.success(), "{errors}");
     assert!(
-        out.ends_with("money has native C for these adapters: `CRates`, linking m. Native C can do anything the program can, so read it before you bind one.\n"),
+        out.ends_with("money has native C for these modules of adapters: `CRates`, linking m. Native C can do anything the program can, so read it before a target takes an adapter from one.\n"),
         "{out}"
     );
 

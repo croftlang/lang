@@ -99,7 +99,9 @@ name = \"arcade\"
 
 [target.desktop]
 native = [\"keys.c\"]
-adapters = [\"native_keyboard\"]
+
+[target.desktop.adapters]
+arcade.pressed = \"native_keyboard.pressed\"
 ";
 
 /// A port function, and a line printed once the key is read.

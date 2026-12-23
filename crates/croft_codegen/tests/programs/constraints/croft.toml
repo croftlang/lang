@@ -3,4 +3,6 @@ name = "constraints"
 
 [target.test]
 main = "clinic.run"
-adapters = ["counting_pharmacy"]
+
+[target.test.adapters]
+clinic.dispense = "counting_pharmacy.dispense"

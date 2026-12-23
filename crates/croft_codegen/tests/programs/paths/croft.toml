@@ -3,7 +3,6 @@ name = "paths"
 
 # Room in each string for a path longer than StdioFiles can pass on.
 [target.test]
-adapters = ["std.stdio_files"]
 
 [target.test.constants]
 "std.console.TEXT_LENGTH" = 300

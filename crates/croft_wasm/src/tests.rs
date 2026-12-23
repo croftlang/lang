@@ -36,8 +36,9 @@ import { print } from std.console
   }
 "#;
 
-/// A `croft.toml` for `FETCH`, whose test target binds `CurlHttp`.
-const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain = \"fetch.run\"\nadapters = [\"std.curl_http\"]\n";
+/// A `croft.toml` for `FETCH`, whose test target fills `std.http`'s client
+/// ports with `std.curl_http` by default.
+const FETCH_MANIFEST: &str = "[package]\nname = \"fetch\"\n\n[target.test]\nmain = \"fetch.run\"\n";
 
 /// A program that breaks a constraint at line 11.
 const CLINIC: &str = r#"module clinic
@@ -138,7 +139,7 @@ main.croft:11:20: error: `give` is given `5000` for `mg`, which breaks `Overdose
 
 #[test]
 fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
-    let source = "module app\nimport { exists } from std.files\n@io\nfn main(): Unit {\n  let found = exists(\"x\")\n}\n";
+    let source = "module app\n@port\nfn talk()\n@io\nfn main(): Unit {\n  talk()\n}\n";
 
     let response = send(json!({
         "command": "check",
@@ -147,8 +148,8 @@ fn a_diagnostic_about_the_default_croft_toml_has_no_file() {
 
     // What `croft check main.croft` prints for this program.
     let expected = "\
-error: target `desktop` has no adapter for port `std.files.exists`: list a module with an `@adapter(std.files.exists)` function in its `adapters`
-  note: there's no croft.toml, so the program has one `desktop` target that lists no adapters and starts at `main`; add a croft.toml to change that";
+error: target `desktop` doesn't say what fills port `app.talk`: add a line such as `app.talk = \"<module>.<adapter>\"` under `[target.desktop.adapters]`
+  note: there's no croft.toml, so the program has one `desktop` target that starts at `main` and fills standard ports with the standard adapters; add a croft.toml to change that";
 
     assert_eq!(response["ok"], false);
     assert_eq!(response["diagnostics"][0]["file"], Value::Null);

@@ -3,4 +3,6 @@ name = "services"
 
 [target.test]
 main = "tests.run"
-adapters = ["counting_tally"]
+
+[target.test.adapters]
+ledger.add = "counting_tally.add"

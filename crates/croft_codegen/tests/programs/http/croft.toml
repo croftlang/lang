@@ -5,7 +5,5 @@ name = "http"
 main = "fetch.run"
 
 # A small body, so only the URL is 1024 characters long.
-adapters = ["std.curl_http"]
-
 [target.test.server]
 body_length = 64

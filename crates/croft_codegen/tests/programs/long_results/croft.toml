@@ -3,4 +3,6 @@ name = "long_results"
 
 [target.test]
 main = "long.run"
-adapters = ["plain_echo"]
+
+[target.test.adapters]
+long.echo = "plain_echo.echo"

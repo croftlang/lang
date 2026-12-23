@@ -5,7 +5,6 @@ name = "long_names"
 # StdioFiles can pass on.
 [target.test]
 main = "pages.run"
-adapters = ["std.stdio_files"]
 
 [target.test.constants]
 "std.console.TEXT_LENGTH" = 300

@@ -3,4 +3,3 @@ name = "clock"
 
 [target.test]
 main = "diary.run"
-adapters = ["std.system_clock"]

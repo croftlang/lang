@@ -8753,3 +8753,62 @@ fn checks_a_result_in_an_int_when_its_numbers_fit_one() {
 
     fs::remove_dir_all(checked).ok();
 }
+
+/// A target's adapters table fills ports through a wildcard, a line of its
+/// own wins over it, and the clock, which has no line, takes the standard
+/// adapter. Only the clock's standard C is written beside the program.
+#[test]
+fn fills_ports_through_a_wildcard_and_a_line_of_their_own() {
+    if !has_c_compiler() {
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/adapter_table");
+    let output = generate(&source, "test", "adapter_table");
+
+    let mut written: Vec<String> = fs::read_dir(&output)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    written.sort();
+
+    assert_eq!(
+        written,
+        [
+            "croft.h",
+            "croft_runtime.c",
+            "croft_time.c",
+            "program.c",
+            "program.h"
+        ]
+    );
+
+    let built = compile(
+        &output,
+        &[
+            "croft_runtime.c",
+            "croft_time.c",
+            "program.c",
+            "-o",
+            "program",
+        ],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "30 400 5\nthe clock ran\n"
+    );
+    assert!(ran.status.success());
+
+    fs::remove_dir_all(output).ok();
+}

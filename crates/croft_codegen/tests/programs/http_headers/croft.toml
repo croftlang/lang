@@ -3,4 +3,3 @@ name = "http_headers"
 
 [target.test]
 main = "headers.run"
-adapters = ["std.curl_http"]

@@ -4,4 +4,6 @@ name = "narrow_natives"
 [target.test]
 main = "cranes.run"
 native = ["natives.c"]
-adapters = ["native_crane"]
+
+[target.test.adapters]
+cranes."*" = "native_crane.*"

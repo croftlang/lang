@@ -3,4 +3,6 @@ name = "narrow_adapter_parameters"
 
 [target.test]
 main = "plotting.run"
-adapters = ["croft_plotter"]
+
+[target.test.adapters]
+plotting."*" = "croft_plotter.*"

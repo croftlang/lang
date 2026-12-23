@@ -3,4 +3,6 @@ name = "dates"
 
 [target.test]
 main = "calendar.run"
-adapters = ["fixed_clock"]
+
+[target.test.adapters]
+std.time."*" = "fixed_clock.*"

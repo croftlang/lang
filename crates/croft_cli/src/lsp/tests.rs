@@ -602,7 +602,7 @@ fn a_method_from_a_standard_context_says_so() {
 #[test]
 fn hovers_in_bodies_when_croft_toml_is_wrong() {
     let toml = std::fs::read_to_string(snake().join("croft.toml")).unwrap();
-    let broken = toml.replace("\"scripted_controls\", ", "");
+    let broken = toml.replace("snake.pressed = \"scripted_controls.pressed\"\n", "");
     assert_ne!(toml, broken);
 
     let root = snake().canonicalize().unwrap();
@@ -618,7 +618,7 @@ fn hovers_in_bodies_when_croft_toml_is_wrong() {
     assert!(
         messages
             .iter()
-            .any(|m| m.contains("no adapter for port `snake.pressed`")),
+            .any(|m| m.contains("doesn't say what fills port `snake.pressed`")),
         "{messages:?}"
     );
 
@@ -1800,8 +1800,10 @@ fn a_constant_shows_its_constraints() {
 /// Two targets with the same settings, so a size that's the same on both
 /// is given once, for every target.
 const TWO_TARGETS: &str = "[package]\nname = \"kinds\"\nversion = \"0.1.0\"\n\n\
-                           [target.desktop]\nmain = \"probe.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n\n\
-                           [target.laptop]\nmain = \"probe.run\"\npointer_size = 8\nalignment = 8\nadapters = [\"quiet_say\"]\n";
+                           [target.desktop]\nmain = \"probe.run\"\npointer_size = 8\nalignment = 8\n\n\
+                           [target.desktop.adapters]\nprobe.\"*\" = \"quiet_say.*\"\n\n\
+                           [target.laptop]\nmain = \"probe.run\"\npointer_size = 8\nalignment = 8\n\n\
+                           [target.laptop.adapters]\nprobe.\"*\" = \"quiet_say.*\"\n";
 
 /// A program with a value of every kind a hover sizes: enums with and
 /// without fields, a value of one number, packed flags, a port and an adapter whose
@@ -2303,10 +2305,10 @@ import { arguments, print } from std.console\n\n  @export\n  @port
         placed,
         vec![(
             1,
-            "target `desktop` has no adapter for port `probe.talk_say`: list a module with an \
-             `@adapter(probe.talk_say)` function in its `adapters`\nnote: there's no croft.toml, \
-             so the program has one `desktop` target that lists no adapters and starts at `main`; \
-             add a croft.toml to change that"
+            "target `desktop` doesn't say what fills port `probe.talk_say`: add a line such as \
+             `probe.talk_say = \"<module>.<adapter>\"` under `[target.desktop.adapters]`\nnote: \
+             there's no croft.toml, so the program has one `desktop` target that starts at `main` \
+             and fills standard ports with the standard adapters; add a croft.toml to change that"
                 .to_string()
         )]
     );
@@ -2426,7 +2428,7 @@ fn a_package_adapter_needs_the_target_machine() {
         ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.native_display]\nnative = [\"c/board.c\"]\n\n[adapter.native_display.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.native_display.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
         ("freight/dispatch.croft", "module dispatch\n\n@export\n@port\nfn display_bay(): Int\n"),
         ("freight/native_display.croft", "module native_display\n\n@adapter(dispatch.display_bay)\nfn display_bay(): Int { native board_bay() }\n"),
-        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx]\nadapters = [\"freight.native_display\"]\n"),
+        ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx.adapters]\nfreight.dispatch.display_bay = \"freight.native_display.display_bay\"\n"),
         ("yard/gate.croft", "module gate\n\nimport { display_bay } from freight.dispatch\n\n@export\n@io\nfn bay(): Int { display_bay() }\n"),
         ("yard/yard.croft", "import { bay } from gate\n\nfn main(): Unit {\n  let found = bay()\n}\n"),
     ];

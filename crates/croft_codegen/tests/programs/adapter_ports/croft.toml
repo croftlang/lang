@@ -3,4 +3,7 @@ name = "adapter_ports"
 
 [target.test]
 main = "ports.run"
-adapters = ["shout", "loud"]
+
+[target.test.adapters]
+ports.show = "shout.show"
+ports.twice = "loud.twice"

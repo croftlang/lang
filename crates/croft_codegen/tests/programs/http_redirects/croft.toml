@@ -3,4 +3,3 @@ name = "http_redirects"
 
 [target.test]
 main = "fetch.run"
-adapters = ["std.curl_http"]

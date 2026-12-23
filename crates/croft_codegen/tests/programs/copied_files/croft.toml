@@ -3,4 +3,3 @@ name = "copied_files"
 
 [target.test]
 main = "copies.run"
-adapters = ["std.stdio_files"]

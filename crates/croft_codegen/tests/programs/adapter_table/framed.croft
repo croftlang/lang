@@ -1,0 +1,10 @@
+module framed
+
+@adapter(screen.draw_box)
+fn framed_draw_box(width: Int): Int { width * 10 }
+
+@adapter(screen.draw_line)
+fn framed_draw_line(width: Int): Int { width * 100 }
+
+@adapter(screen.draw_title)
+fn framed_draw_title(width: Int): Int { width * 1000 }

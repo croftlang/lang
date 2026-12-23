@@ -3,4 +3,3 @@ name = "file_parts"
 
 [target.test]
 main = "parts.run"
-adapters = ["std.stdio_files"]

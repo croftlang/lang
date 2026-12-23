@@ -232,7 +232,7 @@ fn an_adapter_in_a_package_names_its_port_either_way() {
     for (adapters, expected) in [("loud", "BEEP 7\n"), ("quiet", "beep 7\n")] {
         let manifest = format!(
             "[package]\nname = \"game\"\n\n[dependencies]\nbeeper = {{ path = \"../beeper\" }}\n\n\
-             [target.desktop]\nadapters = [\"beeper.{adapters}\"]\n"
+             [target.desktop.adapters]\nbeeper.sound.beep = \"beeper.{adapters}.beep\"\n"
         );
 
         fs::write(game.join("croft.toml"), manifest).unwrap();

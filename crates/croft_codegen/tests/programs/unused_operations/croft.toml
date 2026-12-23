@@ -3,4 +3,6 @@ name = "unused_operations"
 
 [target.test]
 main = "docks.run"
-adapters = ["harbour_crane"]
+
+[target.test.adapters]
+docks."*" = "harbour_crane.*"

@@ -1,0 +1,34 @@
+// A target's adapters table fills these ports. A wildcard gives each
+// `draw_*` port the `framed_draw_*` adapter named after it, and a line of
+// its own gives `draw_title` a plain adapter in place of the wildcard's.
+// The clock comes from the machine's standard adapter, with no line.
+module screen
+
+import { now } from std.time
+import { print } from std.console
+
+@export
+@port
+fn draw_box(width: Int): Int
+
+@export
+@port
+fn draw_line(width: Int): Int
+
+@export
+@port
+fn draw_title(width: Int): Int
+
+@io
+fn run() {
+  let at = now()
+  let box = draw_box(3)
+  let line = draw_line(4)
+  let title = draw_title(5)
+
+  print("{box} {line} {title}")
+
+  if at.hour < 24 {
+    print("the clock ran")
+  }
+}

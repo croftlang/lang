@@ -7,4 +7,3 @@ name = "static_server"
 [target.desktop]
 main = "static.run"
 tasks = 256
-adapters = ["std.socket_server"]
