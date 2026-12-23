@@ -77,7 +77,18 @@ pub fn check_program_for(folder: &Path, target: &str) -> croft_analysis::Program
         .iter()
         .enumerate()
         .map(|(index, path)| {
-            parse(&fs::read_to_string(path).unwrap(), SourceId(index as u32)).expect("valid syntax")
+            let text = fs::read_to_string(path).unwrap();
+            let mut file = parse(&text, SourceId(index as u32)).expect("valid syntax");
+
+            // Where the file is, for the paths its adapters' C is read from.
+            let inside = path.strip_prefix(folder).unwrap().to_string_lossy();
+
+            file.location = Some(croft_syntax::ast::FileLocation {
+                path: inside.replace('\\', "/"),
+                folder: Some(folder.to_path_buf()),
+            });
+
+            file
         })
         .collect();
 

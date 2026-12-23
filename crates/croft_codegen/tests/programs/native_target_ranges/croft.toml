@@ -3,7 +3,6 @@ name = "native_target_ranges"
 
 [target.test]
 main = "screens.run"
-native = ["natives.c"]
 
 [target.test.adapters]
 screens."*" = "native_screen.*"
@@ -11,7 +10,6 @@ screens."*" = "native_screen.*"
 # A screen whose last sprite column fits in a byte.
 [target.narrow]
 main = "screens.run"
-native = ["natives.c"]
 
 [target.narrow.adapters]
 screens."*" = "native_screen.*"

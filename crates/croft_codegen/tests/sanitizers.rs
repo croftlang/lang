@@ -118,7 +118,7 @@ fn build_and_run(source: &Path) -> Result<(), String> {
         .unwrap_or(&manifest.targets[0]);
 
     let name = target.name.name.clone();
-    let natives = target.native.clone();
+    let natives = program.target_c(&target.name.name).native;
 
     let folder = source.file_name().unwrap().to_string_lossy();
     let output =
@@ -133,7 +133,7 @@ fn build_and_run(source: &Path) -> Result<(), String> {
     }
 
     for native in natives {
-        let path = source.join(&native.name);
+        let path = native.on_disk().expect("a file on disk");
         fs::copy(&path, output.join(path.file_name().unwrap())).unwrap();
     }
 

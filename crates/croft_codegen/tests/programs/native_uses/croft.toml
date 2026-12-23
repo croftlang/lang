@@ -3,7 +3,6 @@ name = "native_uses"
 
 [target.test]
 main = "lamps.run"
-native = ["natives.c"]
 
 [target.test.adapters]
 lamps."*" = "native_lamp.*"

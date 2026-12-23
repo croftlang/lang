@@ -21,10 +21,11 @@ pub struct Output {
     pub folder: PathBuf,
     /// The C files the compiler wrote, by file name inside `folder`.
     pub sources: Vec<String>,
-    /// The project's own native C files from `croft.toml`, copied into `folder`.
+    /// The C files the adapters the target takes name, copied into
+    /// `folder`, by the names they were copied to.
     pub native: Vec<String>,
-    /// The C libraries the program is linked with: the target's
-    /// `libraries`, then those the standard adapters it binds need.
+    /// The C libraries the program is linked with: those the adapters the
+    /// target takes name, then those the standard adapters it binds need.
     pub libraries: Vec<String>,
     /// The target's `include_folders`, from the project folder.
     pub include_folders: Vec<PathBuf>,
@@ -142,19 +143,6 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
 
     let mut native_sources = Vec::new();
 
-    for native in manifest.target(&target).map_or(&[][..], |t| &t.native[..]) {
-        let source = project.folder.join(&native.name);
-        let name = Path::new(&native.name).file_name().unwrap_or_default();
-        fs::copy(&source, folder.join(name))
-            .map_err(|error| format!("can't copy native file `{}`: {error}", source.display()))?;
-
-        let name = name.to_string_lossy().into_owned();
-
-        if name.ends_with(".c") {
-            native_sources.push(name);
-        }
-    }
-
     let config = manifest.target(&target);
     let cc = config.and_then(|config| config.cc.clone());
 
@@ -172,17 +160,7 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         }
     }
 
-    let mut libraries: Vec<String> = config
-        .map_or(&[][..], |config| &config.libraries[..])
-        .iter()
-        .map(|library| library.name.clone())
-        .collect();
-
-    for library in adapter_c.libraries {
-        if !libraries.contains(&library) {
-            libraries.push(library);
-        }
-    }
+    let mut libraries = adapter_c.libraries;
 
     // A standard adapter's C can need a library, as `CurlHttp` needs libcurl.
     for library in sources

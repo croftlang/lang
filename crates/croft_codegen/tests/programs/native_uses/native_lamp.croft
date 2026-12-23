@@ -1,11 +1,11 @@
 module native_lamp
 
-@adapter(lamps.light)
+@adapter(lamps.light, native: "natives.c")
 fn light(level: Int & Range(0, 9)): Int {
   native lamp_light(level)
 }
 
-@adapter(lamps.dim)
+@adapter(lamps.dim, native: "natives.c")
 fn dim(level: Int & Range(0, 9)): Int {
   native lamp_dim(level)
 }

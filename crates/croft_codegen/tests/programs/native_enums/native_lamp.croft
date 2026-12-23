@@ -2,12 +2,12 @@ module native_lamp
 
 import { Flash, Light } from signals
 
-@adapter(signals.show)
+@adapter(signals.show, native: "natives.c")
 fn show(light: Light, flash: Flash): Int {
   native lamp_show(light, flash)
 }
 
-@adapter(signals.last)
+@adapter(signals.last, native: "natives.c")
 fn last(): Light {
   native lamp_last()
 }

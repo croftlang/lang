@@ -8,7 +8,7 @@ use croft_analysis::symbols::{last_part, SymbolKind};
 use croft_analysis::types::{Resolved, Type};
 use croft_analysis::{
     built_in_doc, built_in_member, BuiltInMember, BuiltinName, Context, LocalName, Member,
-    MemberKind, Model, Reference,
+    MemberKind, Model, NativeFile, Reference,
 };
 use croft_syntax::ast::{Field, Identifier};
 use croft_syntax::lexer::block_comment_doc;
@@ -37,6 +37,8 @@ pub enum Found<'a> {
     Builtin(&'a BuiltinName),
     /// Format codes, such as the `.9` in `"{energy:.9}"`.
     Format(&'a FormatCodesUse),
+    /// A C file an adapter names in `native:`, with its quotes.
+    Native(&'a NativeFile),
 }
 
 /// A field or operation as declared: `x` in `value Position { x: Int }`.
@@ -112,6 +114,7 @@ impl Found<'_> {
             Found::Context(name, span) => (*span, name.chars().count()),
             Found::Builtin(builtin) => (builtin.span, builtin.name.chars().count()),
             Found::Format(format) => (format.span, format.length),
+            Found::Native(file) => (file.written.span, file.written.name.chars().count() + 2),
         }
     }
 }
@@ -146,6 +149,23 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
 
     if let Some(member) = facts.members.iter().find(|m| at(m.span, &m.name)) {
         return Some(Found::Member(member));
+    }
+
+    // A path in `native:`, quotes and all.
+    let native = (facts.adapter_c.values())
+        .flat_map(|c| &c.native)
+        .find(|file| {
+            covers(
+                file.written.span,
+                file.written.name.chars().count() + 2,
+                id,
+                line,
+                column,
+            )
+        });
+
+    if let Some(file) = native {
+        return Some(Found::Native(file));
     }
 
     if let Some(local) = facts.locals.iter().find(|l| at(l.span, &l.name)) {
@@ -274,8 +294,9 @@ pub fn definition(state: &ProjectState, found: &Found) -> Option<(Span, usize)> 
             let context = state.analysis.program.contexts.get(name)?;
             Some((context.name.span, name.chars().count()))
         }
-        // Written into the compiler, with no declaration to go to.
-        Found::Builtin(_) | Found::Format(_) => None,
+        // Written into the compiler, with no declaration to go to. A C
+        // file is opened whole, by the language server.
+        Found::Builtin(_) | Found::Format(_) | Found::Native(_) => None,
     }
 }
 
@@ -311,7 +332,7 @@ fn declared_at(state: &ProjectState, found: &Found) -> Option<Span> {
         }
         Found::Member(member) => member.defined,
         Found::MemberDeclaration(member) => Some(member.name.span),
-        Found::Context(..) | Found::Builtin(_) | Found::Format(_) => None,
+        Found::Context(..) | Found::Builtin(_) | Found::Format(_) | Found::Native(_) => None,
     }
 }
 
@@ -397,6 +418,7 @@ fn described(state: &ProjectState, found: &Found) -> Option<String> {
                 describe_format(&format.codes, &format.ty)
             ))
         }
+        Found::Native(file) => return Some(describe_native(file)),
     };
 
     describe(state, target, written)
@@ -944,6 +966,25 @@ fn signature(line: &str, kind: SymbolKind) -> String {
     }
 
     line.to_string()
+}
+
+/// Markdown for a C file an adapter names: where the path leads, and what
+/// builds it.
+fn describe_native(file: &NativeFile) -> String {
+    let shown = match file.on_disk() {
+        Some(path) => path.display().to_string(),
+        None => file.path.clone(),
+    };
+
+    let from = match &file.package {
+        Some(package) => format!("package `{package}`'s folder"),
+        None => "the project's folder".to_string(),
+    };
+
+    format!(
+        "```\n{shown}\n```\n\nThe C file `{}` from {from}. A target that takes this adapter builds it, with every `.h` beside it.",
+        file.path
+    )
 }
 
 /// Tests for how declarations are shown on hover.

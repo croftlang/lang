@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::{package_prefix, AdapterFiles, Manifest, PackageSource};
+use croft_analysis::manifest::{package_prefix, Manifest, PackageSource};
 use croft_analysis::MANIFEST_FILE;
 use croft_syntax::SourceId;
 
@@ -31,8 +31,6 @@ pub struct Package {
     pub folder: PathBuf,
     /// The name its contexts are imported by, such as `Money`.
     pub prefix: String,
-    /// The C its adapters need, from its own croft.toml.
-    pub adapters: Vec<AdapterFiles>,
     /// The prefixes of the packages it lists in its own `[dependencies]`,
     /// the only ones its contexts may use.
     pub uses: Vec<String>,
@@ -190,7 +188,6 @@ pub fn resolve(folder: &Path, manifest: &Manifest, fetching: Fetching) -> Result
             name: name.clone(),
             folder: package_folder,
             prefix,
-            adapters: package.adapters.clone(),
             uses: prefixes(package),
         });
     }
@@ -301,6 +298,10 @@ fn read_manifest(ask: &Asked, lock: &Lock, fetching: Fetching) -> Result<Manifes
             error.message
         )
     })?;
+
+    if let Some(table) = manifest.adapters.first() {
+        return Err(old_adapter_table(name, &table.name.name));
+    }
 
     let called = &manifest.name.name;
 
@@ -422,4 +423,15 @@ fn capitalised(text: String) -> String {
         Some(rest) => format!("The {rest}"),
         None => text,
     }
+}
+
+/// The error for a package whose croft.toml still names its C in an
+/// `[adapter.<module>]` table, which Croft no longer reads.
+fn old_adapter_table(name: &str, module: &str) -> String {
+    format!(
+        "package `{name}` names its C in `[adapter.{module}]` in its croft.toml, which Croft doesn't read any more: \
+         an adapter names its own C now, as in `@adapter(<module>.<port>, native: [\"<file>.c\"])` in the package's source, \
+         with paths read from the folder of the adapter's file. C for one machine goes on an adapter of its own, which the adapters table \
+         of that machine's target takes. Use a version of `{name}` written that way"
+    )
 }

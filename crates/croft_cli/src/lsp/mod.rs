@@ -390,6 +390,15 @@ impl Server<'_> {
     /// Where the name under the cursor is declared.
     fn definition(&self, at: &TextDocumentPositionParams) -> Option<GotoDefinitionResponse> {
         let (state, found, _) = self.at(at)?;
+
+        // A path in `native:` opens the C file it names.
+        if let lookup::Found::Native(file) = &found {
+            let uri: Uri = path_to_uri(&file.on_disk()?)?;
+            let start = lsp_types::Range::default();
+
+            return Some(GotoDefinitionResponse::Scalar(Location::new(uri, start)));
+        }
+
         let (span, length) = lookup::definition(state, &found)?;
 
         let (path, text) = match state.file(span.source) {

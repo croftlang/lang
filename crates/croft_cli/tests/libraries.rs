@@ -1,5 +1,5 @@
-//! `croft run` on a project whose native C calls a C library: the target
-//! lists it in `libraries`, and Croft finds it in the target's folders or
+//! `croft run` on a project whose native C calls a C library: the adapter
+//! names it in `libraries:`, and Croft finds it in the target's folders or
 //! through pkg-config. The library is built by the test, so it's installed
 //! nowhere the linker looks by itself. Skipped where there's no C compiler.
 
@@ -33,7 +33,7 @@ fn run() {
 const ADAPTER: &str = "\
 module native_greeter
 
-@adapter(greeting.number)
+@adapter(greeting.number, native: \"greet.c\", libraries: \"greet\")
 fn number(): Int { native read_greeting() }
 ";
 
@@ -65,7 +65,7 @@ fn project(name: &str, settings: &str) -> Option<PathBuf> {
     fs::write(
         folder.join("croft.toml"),
         format!(
-            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"greeting.run\"\nnative = [\"greet.c\"]\n{settings}\n\n[target.desktop.adapters]\ngreeting.number = \"native_greeter.number\"\n"
+            "[package]\nname = \"greetings\"\n\n[target.desktop]\nmain = \"greeting.run\"\n{settings}\n\n[target.desktop.adapters]\ngreeting.number = \"native_greeter.number\"\n"
         ),
     )
     .unwrap();
@@ -146,7 +146,7 @@ fn printed(output: &Output) -> (String, String) {
 /// pkg-config isn't asked.
 #[test]
 fn links_a_library_from_the_target_folders() {
-    let settings = "libraries = [\"greet\"]\ninclude_folders = [\"vendor/include\"]\nlibrary_folders = [\"vendor/lib\"]";
+    let settings = "include_folders = [\"vendor/include\"]\nlibrary_folders = [\"vendor/lib\"]";
 
     let Some(folder) = project("folders", settings) else {
         return;
@@ -166,7 +166,7 @@ fn links_a_library_from_the_target_folders() {
 /// `libgreet`, and what it says builds and links the program.
 #[test]
 fn links_a_library_pkg_config_describes() {
-    let Some(folder) = project("pkg_config", "libraries = [\"greet\"]") else {
+    let Some(folder) = project("pkg_config", "") else {
         return;
     };
 
@@ -190,7 +190,7 @@ fn links_a_library_pkg_config_describes() {
 /// then fails, the error names it and the settings that say where it is.
 #[test]
 fn names_a_library_it_did_not_find_when_the_build_fails() {
-    let Some(folder) = project("unfound", "libraries = [\"greet\"]") else {
+    let Some(folder) = project("unfound", "") else {
         return;
     };
 
@@ -209,7 +209,7 @@ fn names_a_library_it_did_not_find_when_the_build_fails() {
 /// A folder the target names that isn't there is reported before building.
 #[test]
 fn reports_a_folder_that_is_not_there() {
-    let settings = "libraries = [\"greet\"]\ninclude_folders = [\"vendor/headers\"]";
+    let settings = "include_folders = [\"vendor/headers\"]";
 
     let Some(folder) = project("missing_folder", settings) else {
         return;

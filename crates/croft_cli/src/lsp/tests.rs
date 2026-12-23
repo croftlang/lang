@@ -2416,18 +2416,18 @@ fn a_folder_with_its_own_croft_toml_is_a_project_of_its_own() {
     std::fs::remove_dir_all(money).ok();
 }
 
-/// The editor reads the adapter tables of a package too, so a target that
-/// binds a package's adapter without saying which machine it's for shows
-/// the error at the binding in croft.toml.
+/// The editor reads the paths in a package adapter's decorator from the
+/// package's own file, so a C file that isn't there shows at its string.
 #[test]
-fn a_package_adapter_needs_the_target_machine() {
-    let folder = std::env::temp_dir().join(format!("croft_lsp_machine_{}", std::process::id()));
+fn reports_a_missing_c_file_in_a_package_adapter() {
+    let folder = std::env::temp_dir().join(format!("croft_lsp_native_{}", std::process::id()));
     std::fs::remove_dir_all(&folder).ok();
 
     let files = [
-        ("freight/croft.toml", "[package]\nname = \"freight\"\n\n[adapter.native_display]\nnative = [\"c/board.c\"]\n\n[adapter.native_display.desktop]\nnative = [\"c/desktop.c\"]\n\n[adapter.native_display.spectrum]\nnative = [\"c/spectrum.c\"]\n"),
+        ("freight/croft.toml", "[package]\nname = \"freight\"\n"),
         ("freight/dispatch.croft", "module dispatch\n\n@export\n@port\nfn display_bay(): Int\n"),
-        ("freight/native_display.croft", "module native_display\n\n@adapter(dispatch.display_bay)\nfn display_bay(): Int { native board_bay() }\n"),
+        ("freight/adapters/native_display.croft", "module native_display\n\n@adapter(dispatch.display_bay, native: [\"../c/board.c\", \"../c/desktop.c\"])\nfn display_bay(): Int { native board_bay() }\n"),
+        ("freight/c/board.c", "/* The board. */\n"),
         ("yard/croft.toml", "[package]\nname = \"yard\"\n\n[dependencies]\nfreight = { path = \"../freight\" }\n\n[target.zx.adapters]\nfreight.dispatch.display_bay = \"freight.native_display.display_bay\"\n"),
         ("yard/gate.croft", "module gate\n\nimport { display_bay } from freight.dispatch\n\n@export\n@io\nfn bay(): Int { display_bay() }\n"),
         ("yard/yard.croft", "import { bay } from gate\n\nfn main(): Unit {\n  let found = bay()\n}\n"),
@@ -2449,12 +2449,60 @@ fn a_package_adapter_needs_the_target_machine() {
     assert_eq!(
         lines_and_messages(&state.diagnostics),
         [(
-            8,
-            "`freight.native_display` has C for the machines `desktop` and `spectrum`, but target `zx` doesn't say which machine it's for: add one under `[target.zx]`, such as `machine = \"desktop\"`".to_string()
+            3,
+            "native file `c/desktop.c` doesn't exist: `../c/desktop.c` is read from the folder of `adapters/native_display.croft`, the file the adapter is in".to_string()
         )]
     );
 
     std::fs::remove_dir_all(folder).ok();
+}
+
+/// Go to definition on a path in `native:` opens the C file it names, read
+/// from the adapter's own folder, and hover shows where that is.
+#[test]
+fn goes_to_the_c_file_a_native_path_names() {
+    let (session, folder) = scratch(
+        "native-path",
+        &[
+            (
+                "adapters/desktop.croft",
+                "module desktop\n\n@adapter(screen.clear, native: [\"../c/desktop.c\"])\nfn clear() { native desktop_clear() }\n",
+            ),
+            (
+                "screen.croft",
+                "module screen\n\n@export\n@port\nfn clear()\n\n@io\nfn main() { clear() }\n",
+            ),
+            ("c/desktop.c", "/* The desktop. */\n"),
+            (
+                "croft.toml",
+                "[package]\nname = \"scratch\"\n\n[target.desktop]\nmain = \"screen.main\"\n\n[target.desktop.adapters]\nscreen.clear = \"desktop.clear\"\n",
+            ),
+        ],
+    );
+
+    let path = folder.0.join("adapters/desktop.croft");
+    let state = session.project_for(&path).expect("checked");
+    let line = "@adapter(screen.clear";
+
+    let found = found_at(state, &path, line, "\"../c/desktop.c\"").expect("the path is found");
+
+    let lookup::Found::Native(file) = &found else {
+        panic!("expected a native file");
+    };
+
+    assert_eq!(file.on_disk(), Some(folder.0.join("c/desktop.c")));
+
+    // The closing quote is part of it too.
+    assert!(found_at(state, &path, line, "c\"])")
+        .is_some_and(|found| matches!(found, lookup::Found::Native(_))));
+
+    let hover = hover_at(state, &path, line, "\"../c/desktop.c\"");
+    let shown = folder.0.join("c/desktop.c").display().to_string();
+
+    assert_eq!(
+        hover,
+        format!("```\n{shown}\n```\n\nThe C file `c/desktop.c` from the project's folder. A target that takes this adapter builds it, with every `.h` beside it.")
+    );
 }
 
 /// A screen whose width two targets set in croft.toml, drawn on at a

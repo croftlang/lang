@@ -6,37 +6,37 @@ let mut hook_state: Int & Range(0, 200) = 150
 
 let mut swept: Int & Range(0, 1000) = 0
 
-@adapter(cranes.lift)
+@adapter(cranes.lift, native: "natives.c")
 fn lift(bay: Int & Range(0, LAST_BAY), tier: Int & Range(-4, 4), weight: Int & Range(0, 30000), length: Int & Range(0, 65535)): Int {
   native crane_lift(bay, tier, load(weight), length)
 }
 
-@adapter(cranes.tier)
+@adapter(cranes.tier, native: "natives.c")
 fn tier(tier: Int & Range(-4, 4)): Int {
   native crane_mark(tier)
 }
 
-@adapter(cranes.hook)
+@adapter(cranes.hook, native: "natives.c")
 fn hook(): Int {
   native crane_mark(hook_state)
 }
 
-@adapter(cranes.count)
+@adapter(cranes.count, native: "natives.c")
 fn count(bay: Int & Range(0, LAST_BAY)): Int {
   native crane_count(bay)
 }
 
-@adapter(cranes.count_any)
+@adapter(cranes.count_any, native: "natives.c")
 fn count_any(seal: Int): Int {
   native crane_count(seal)
 }
 
-@adapter(cranes.note)
+@adapter(cranes.note, native: "natives.c")
 fn note(seal: Int, distance: Int & Range(0, 100000)): Int {
   native crane_note(seal, distance, 3, distance + 1)
 }
 
-@adapter(cranes.sweep)
+@adapter(cranes.sweep, native: "natives.c")
 fn sweep(): Int {
   let rows: Int & Range(1, 3) = hook_state / 100 + 1
 

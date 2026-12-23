@@ -98,7 +98,6 @@ const NATIVE_MANIFEST: &str = "\
 name = \"arcade\"
 
 [target.desktop]
-native = [\"keys.c\"]
 
 [target.desktop.adapters]
 arcade.pressed = \"native_keyboard.pressed\"
@@ -123,7 +122,7 @@ fn main() {
 const NATIVE_ADAPTER: &str = "\
 module native_keyboard
 
-@adapter(arcade.pressed)
+@adapter(arcade.pressed, native: \"keys.c\")
 fn pressed(): Int { native read_key() }
 ";
 

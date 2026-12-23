@@ -1,0 +1,431 @@
+//! The C an adapter names in its decorator, `@adapter(port, native: [...],
+//! libraries: [...])`: paths read from the adapter's own file, which must
+//! stay inside its project and exist, and the C each target builds. Also
+//! the errors for the places C was named before: a target's `native` and
+//! `libraries`, and `[adapter.<module>]` tables.
+
+use std::fs;
+use std::path::PathBuf;
+
+use croft_syntax::ast::FileLocation;
+use croft_syntax::{parse, SourceId};
+
+use crate::manifest::Manifest;
+use crate::program::Program;
+
+/// The engine's ports, a desktop module whose adapters call SDL through
+/// two C files, and a Spectrum module whose adapter calls its own C.
+const ENGINE: &str = "module engine
+\n@export\n@port
+fn screen_clear(color: Int)
+\n@io\nfn main() { screen_clear(1) }
+";
+
+const DESKTOP: &str = "module desktop_screen
+\n@adapter(engine.screen_clear, native: [\"../../platform/rendering/desktop_croft.c\", \"../../platform/rendering/desktop.c\"], libraries: [\"sdl3\"])
+fn clear(color: Int) { native desktop_screen_clear(color) }
+";
+
+const SPECTRUM: &str = "module spectrum_screen
+\n@adapter(engine.screen_clear, native: \"../../platform/spectrum.c\")
+fn clear(color: Int) { native spectrum_screen_clear(color) }
+";
+
+/// A croft.toml with a `desktop` target taking the desktop adapter and a
+/// `spectrum` target taking the Spectrum one.
+const TWO_TARGETS: &str = "[package]\nname = \"sam\"\n\n\
+[target.desktop]\nmain = \"engine.main\"\n\n[target.desktop.adapters]\nengine.screen_clear = \"desktop_screen.clear\"\n\n\
+[target.spectrum]\nmain = \"engine.main\"\n\n[target.spectrum.adapters]\nengine.screen_clear = \"spectrum_screen.clear\"\n";
+
+/// A fresh project folder holding `files`, each a path and its text.
+fn folder(name: &str, files: &[&str]) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!(
+        "croft_analysis_adapter_c_{name}_{}",
+        std::process::id()
+    ));
+
+    fs::remove_dir_all(&folder).ok();
+
+    for file in files {
+        let path = folder.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "/* C */\n").unwrap();
+    }
+
+    folder
+}
+
+/// Checks `sources`, each a path inside `root` and its text, with `toml`
+/// as croft.toml. A path starting `money/` is in the package `money`,
+/// whose folder is `root/money`.
+fn check_at(
+    root: Option<&PathBuf>,
+    sources: &[(&str, &str)],
+    toml: &str,
+) -> Result<Program, Vec<String>> {
+    let mut files = Vec::new();
+
+    for (index, (path, text)) in sources.iter().enumerate() {
+        let mut file = parse(text, SourceId(index as u32)).expect("valid syntax");
+
+        let (package, path, folder) = match path.strip_prefix("money/") {
+            Some(inside) => (
+                Some("money".to_string()),
+                inside,
+                root.map(|r| r.join("money")),
+            ),
+            None => (None, *path, root.cloned()),
+        };
+
+        file.package = package;
+        file.location = Some(FileLocation {
+            path: path.to_string(),
+            folder,
+        });
+
+        files.push(file);
+    }
+
+    let source = SourceId(sources.len() as u32);
+    let manifest = Manifest::parse(toml, source).unwrap_or_else(|e| panic!("{}", e.message));
+
+    crate::check(files, Some(manifest))
+        .map_err(|errors| errors.into_iter().map(|error| error.message).collect())
+}
+
+/// The errors of a check that must fail.
+trait Errors {
+    fn errors(self) -> Vec<String>;
+}
+
+impl Errors for Result<Program, Vec<String>> {
+    fn errors(self) -> Vec<String> {
+        match self {
+            Ok(_) => panic!("expected errors"),
+            Err(errors) => errors,
+        }
+    }
+}
+
+/// The three modules, laid out as Sam lays out his game.
+fn sam(root: Option<&PathBuf>, toml: &str) -> Result<Program, Vec<String>> {
+    check_at(
+        root,
+        &[
+            ("src/engine/engine.croft", ENGINE),
+            ("src/engine/rendering/desktop.croft", DESKTOP),
+            ("src/engine/rendering/spectrum.croft", SPECTRUM),
+        ],
+        toml,
+    )
+}
+
+/// The C files and libraries `target` builds, as paths from their folder.
+fn built(program: &Program, target: &str) -> (Vec<String>, Vec<String>) {
+    let c = program.target_c(target);
+    let files = c.native.iter().map(|file| file.path.clone()).collect();
+
+    (files, c.libraries)
+}
+
+/// A path is read from the adapter's own file, and a target builds the C
+/// of the adapters it takes only, each file once, with their libraries.
+#[test]
+fn builds_the_c_of_the_adapters_a_target_takes() {
+    let root = folder(
+        "takes",
+        &[
+            "src/platform/rendering/desktop.c",
+            "src/platform/rendering/desktop_croft.c",
+            "src/platform/spectrum.c",
+        ],
+    );
+
+    let program = sam(Some(&root), TWO_TARGETS).unwrap_or_else(|errors| panic!("{errors:?}"));
+
+    assert_eq!(
+        built(&program, "desktop"),
+        (
+            vec![
+                "src/platform/rendering/desktop_croft.c".to_string(),
+                "src/platform/rendering/desktop.c".to_string(),
+            ],
+            vec!["sdl3".to_string()],
+        )
+    );
+
+    assert_eq!(
+        built(&program, "spectrum"),
+        (vec!["src/platform/spectrum.c".to_string()], Vec::new())
+    );
+
+    fs::remove_dir_all(&root).ok();
+}
+
+/// A file several adapters name is built once, and so is a library.
+#[test]
+fn builds_a_file_several_adapters_name_once() {
+    let root = folder("once", &["platform/desktop.c"]);
+
+    let screen = "module engine
+\n@export\n@port\nfn clear()\n\n@export\n@port\nfn present()
+\n@io\nfn main() {\n  clear()\n  present()\n}
+";
+
+    let adapters = "module desktop
+\n@adapter(engine.clear, native: \"../platform/desktop.c\", libraries: \"sdl3\")
+fn clear() { native desktop_clear() }
+\n@adapter(engine.present, native: [\"../platform/desktop.c\"], libraries: [\"sdl3\"])
+fn present() { native desktop_present() }
+";
+
+    let toml = "[package]\nname = \"game\"\n\n[target.desktop]\nmain = \"engine.main\"\n\n\
+                [target.desktop.adapters]\nengine.\"*\" = \"desktop.*\"\n";
+
+    let program = check_at(
+        Some(&root),
+        &[
+            ("engine/engine.croft", screen),
+            ("engine/desktop.croft", adapters),
+        ],
+        toml,
+    )
+    .unwrap_or_else(|errors| panic!("{errors:?}"));
+
+    assert_eq!(
+        built(&program, "desktop"),
+        (
+            vec!["platform/desktop.c".to_string()],
+            vec!["sdl3".to_string()]
+        )
+    );
+
+    fs::remove_dir_all(&root).ok();
+}
+
+/// A file that isn't there is an error at its string, naming where the
+/// path led.
+#[test]
+fn reports_a_native_file_that_doesnt_exist() {
+    let root = folder("missing", &["src/platform/rendering/desktop.c"]);
+
+    assert_eq!(
+        sam(Some(&root), TWO_TARGETS).errors(),
+        [
+            "native file `src/platform/rendering/desktop_croft.c` doesn't exist: `../../platform/rendering/desktop_croft.c` is read from the folder of `src/engine/rendering/desktop.croft`, the file the adapter is in",
+            "native file `src/platform/spectrum.c` doesn't exist: `../../platform/spectrum.c` is read from the folder of `src/engine/rendering/spectrum.croft`, the file the adapter is in",
+        ]
+    );
+
+    fs::remove_dir_all(&root).ok();
+}
+
+/// A path that leaves the project, or starts at the top of the disk, is
+/// an error, as it was for the tables the decorator replaced.
+#[test]
+fn reports_a_native_file_outside_the_project() {
+    let cases = [
+        (
+            "\"../../../../outside.c\"",
+            "native file `../../../../outside.c` isn't inside the project: an adapter's C files must be, so they go wherever the project does. The path is read from the folder of `src/engine/rendering/desktop.croft`, the file the adapter is in",
+        ),
+        (
+            "\"/usr/lib/outside.c\"",
+            "native file `/usr/lib/outside.c` isn't inside the project: an adapter's C files must be, so they go wherever the project does. The path is read from the folder of `src/engine/rendering/desktop.croft`, the file the adapter is in",
+        ),
+        (
+            "\"renderer.h\"",
+            "native file `renderer.h` is a header: `native:` names only `.c` files, and Croft copies every `.h` in the folder of a C file it builds",
+        ),
+        (
+            "\"desktop.cpp\"",
+            "native file `desktop.cpp` isn't a C file: `native:` names the `.c` files that hold an adapter's natives",
+        ),
+        (
+            "\"my desktop.c\"",
+            "native file `my desktop.c` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`",
+        ),
+        (
+            "\"program.c\"",
+            "native file `program.c` would replace Croft's own `program.c` in each target's folder: rename it",
+        ),
+    ];
+
+    for (path, message) in cases {
+        let desktop = DESKTOP.replace(
+            "[\"../../platform/rendering/desktop_croft.c\", \"../../platform/rendering/desktop.c\"]",
+            path,
+        );
+
+        let errors = check_at(
+            None,
+            &[
+                ("src/engine/engine.croft", ENGINE),
+                ("src/engine/rendering/desktop.croft", &desktop),
+                ("src/engine/rendering/spectrum.croft", SPECTRUM),
+            ],
+            TWO_TARGETS,
+        )
+        .errors();
+
+        assert_eq!(errors, [message], "{path}");
+    }
+}
+
+/// A library has a plain name, as it had in croft.toml.
+#[test]
+fn reports_a_library_written_as_the_linkers_option() {
+    let desktop = DESKTOP.replace("[\"sdl3\"]", "[\"-lsdl3\"]");
+
+    let errors = check_at(
+        None,
+        &[
+            ("src/engine/engine.croft", ENGINE),
+            ("src/engine/rendering/desktop.croft", &desktop),
+            ("src/engine/rendering/spectrum.croft", SPECTRUM),
+        ],
+        TWO_TARGETS,
+    )
+    .errors();
+
+    assert_eq!(
+        errors,
+        ["library `-lsdl3` is written without `-l`: use `\"sdl3\"`"]
+    );
+}
+
+/// A package's adapter reads its paths from its own file, inside the
+/// package's folder, and the program builds that C when a target takes the
+/// adapter.
+#[test]
+fn reads_a_package_adapters_c_from_the_package() {
+    let root = folder("package", &["money/c/rates.c"]);
+
+    let rates = "module rates\n\n@export\n@port\nfn rate(): Int\n";
+    let native = "module native_rates\n\n@adapter(rates.rate, native: \"../c/rates.c\", libraries: \"m\")\nfn rate(): Int { native read_rate() }\n";
+    let shop =
+        "module shop\nimport { rate } from money.rates\n\n@io\nfn main() { let given = rate() }\n";
+
+    let toml = "[package]\nname = \"shop\"\n\n[target.desktop]\nmain = \"shop.main\"\n\n\
+                [target.desktop.adapters]\nmoney.rates.rate = \"money.native_rates.rate\"\n";
+
+    let program = check_at(
+        Some(&root),
+        &[
+            ("shop.croft", shop),
+            ("money/rates.croft", rates),
+            ("money/adapters/native_rates.croft", native),
+        ],
+        toml,
+    )
+    .unwrap_or_else(|errors| panic!("{errors:?}"));
+
+    let c = program.target_c("desktop");
+    let files: Vec<(&str, Option<&str>)> = (c.native.iter())
+        .map(|file| (file.path.as_str(), file.package.as_deref()))
+        .collect();
+
+    assert_eq!(files, [("c/rates.c", Some("money"))]);
+    assert_eq!(c.native[0].folder, Some(root.join("money")));
+    assert_eq!(c.libraries, ["m"]);
+
+    let outside = native.replace("../c/rates.c", "../../shop.c");
+    let errors = check_at(
+        None,
+        &[
+            ("shop.croft", shop),
+            ("money/rates.croft", rates),
+            ("money/adapters/native_rates.croft", &outside),
+        ],
+        toml,
+    )
+    .errors();
+
+    assert_eq!(
+        errors,
+        ["native file `../../shop.c` isn't inside package `money`: an adapter's C files must be, so they go wherever the package does. The path is read from the folder of `adapters/native_rates.croft`, the file the adapter is in"]
+    );
+
+    fs::remove_dir_all(&root).ok();
+}
+
+/// A target's `native` and `libraries` are errors that show the decorator
+/// to write, built from what the target listed and a port it maps, with
+/// paths from that adapter's file.
+#[test]
+fn reports_a_targets_native_and_libraries() {
+    let plain = DESKTOP.replace(
+        ", native: [\"../../platform/rendering/desktop_croft.c\", \"../../platform/rendering/desktop.c\"], libraries: [\"sdl3\"]",
+        "",
+    );
+
+    let toml = "[package]\nname = \"sam\"\n\n[target.desktop]\nmain = \"engine.main\"\n\
+                native = [\n  \"src/platform/rendering/desktop.c\",\n  \"src/platform/rendering/desktop_croft.c\",\n  \"src/platform/rendering/renderer.h\",\n]\n\
+                libraries = [\"sdl3\"]\n\n[target.desktop.adapters]\nengine.screen_clear = \"desktop_screen.clear\"\n";
+
+    let errors = check_at(
+        None,
+        &[
+            ("src/engine/engine.croft", ENGINE),
+            ("src/engine/rendering/desktop.croft", &plain),
+        ],
+        toml,
+    )
+    .errors();
+
+    assert_eq!(
+        errors,
+        ["`native` and `libraries` don't go under `[target.desktop]` any more: an adapter names its own C, and a target builds the C of the adapters it takes. Put each file on the adapters that call its natives, such as `@adapter(engine.screen_clear, native: [\"../../platform/rendering/desktop.c\", \"../../platform/rendering/desktop_croft.c\"], libraries: [\"sdl3\"])` above `fn clear` in `src/engine/rendering/desktop.croft`, since a path is read from the folder of the adapter's file. Croft copies every `.h` beside a C file it builds, so `src/platform/rendering/renderer.h` needs no line."]
+    );
+
+    // A target with only libraries is told the same, with no files.
+    let toml = "[package]\nname = \"sam\"\n\n[target.desktop]\nmain = \"engine.main\"\nlibraries = [\"sdl3\"]\n\n\
+                [target.desktop.adapters]\nengine.screen_clear = \"desktop_screen.clear\"\n";
+
+    let errors = check_at(
+        None,
+        &[
+            ("src/engine/engine.croft", ENGINE),
+            ("src/engine/rendering/desktop.croft", &plain),
+        ],
+        toml,
+    )
+    .errors();
+
+    assert_eq!(
+        errors,
+        ["`native` and `libraries` don't go under `[target.desktop]` any more: an adapter names its own C, and a target builds the C of the adapters it takes. Put each library on the adapters whose C calls it, such as `@adapter(engine.screen_clear, libraries: [\"sdl3\"])` above `fn clear` in `src/engine/rendering/desktop.croft`."]
+    );
+}
+
+/// An `[adapter.<module>]` table, and a machine's table in it, are errors
+/// that show the decorator to write on that module's adapter.
+#[test]
+fn reports_an_adapter_table() {
+    let plain = DESKTOP.replace(
+        ", native: [\"../../platform/rendering/desktop_croft.c\", \"../../platform/rendering/desktop.c\"], libraries: [\"sdl3\"]",
+        "",
+    );
+
+    let toml = "[package]\nname = \"sam\"\n\n[adapter.desktop_screen]\nnative = [\"src/platform/desktop.c\", \"src/platform/desktop.h\"]\nlibraries = [\"sdl3\"]\n\n\
+                [adapter.desktop_screen.mac]\nnative = [\"src/platform/mac.c\"]\n\n\
+                [target.desktop]\nmain = \"engine.main\"\n\n[target.desktop.adapters]\nengine.screen_clear = \"desktop_screen.clear\"\n";
+
+    let errors = check_at(
+        None,
+        &[
+            ("src/engine/engine.croft", ENGINE),
+            ("src/engine/rendering/desktop.croft", &plain),
+        ],
+        toml,
+    )
+    .errors();
+
+    assert_eq!(
+        errors,
+        [
+            "croft.toml doesn't take `[adapter.desktop_screen]` any more: an adapter names its own C, as in `@adapter(engine.screen_clear, native: [\"../../platform/desktop.c\"], libraries: [\"sdl3\"])` above `fn clear` in `src/engine/rendering/desktop.croft`, since a path is read from the folder of the adapter's file. A target builds that C when it takes the adapter, and Croft copies every `.h` beside it.",
+            "croft.toml doesn't take `[adapter.desktop_screen.mac]` any more: C for one machine goes on an adapter of its own, such as one in a module `desktop_screen_mac` that names `native: [\"../../platform/mac.c\"]`, and the adapters table of the machine's target takes that adapter.",
+        ]
+    );
+}

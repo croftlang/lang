@@ -1,7 +1,9 @@
-//! A package whose adapter calls a C library: its `[adapter.<module>]`
-//! table lists the C and the library, and a target builds and links them
-//! only when it lists that module of adapters. The library is built by the
-//! test, in the package's `vendor` folder. Skipped where there's no C compiler or `ar`.
+//! The C an adapter names in its decorator, `@adapter(port, native: [...],
+//! libraries: [...])`: a target builds and links it only when it takes
+//! that adapter, copies every header beside it, and copies a package's C
+//! with the package's name in front. The package's library is built by
+//! the test, in its `vendor` folder. Skipped where there's no C compiler
+//! or `ar`.
 
 #![cfg(unix)]
 
@@ -11,14 +13,13 @@ use std::process::{Command, Output};
 
 /// The package `greetings`, in the folder `greeter`: a port function, an
 /// adapter calling the library, and one that calls nothing. Its own target
-/// lists the native one, so it runs by itself too. The adapter's C includes
-/// its own header by the name it's copied to, `greetings_offset.h`, which
-/// works both ways.
+/// takes the native one, so it runs by itself too. The adapter's C includes
+/// its header as `greetings_offset.h`, which already has the package's name
+/// in front, so it's copied by that name both ways.
 const GREETER: [(&str, &str); 7] = [
     (
         "croft.toml",
         "[package]\nname = \"greetings\"\nversion = \"0.1.0\"\n\n\
-         [adapter.native_greeter]\nnative = [\"greet.c\", \"offset.h\"]\nlibraries = [\"greet\"]\n\n\
          [target.desktop]\nmain = \"tests.run\"\ninclude_folders = [\"vendor/include\"]\nlibrary_folders = [\"vendor/lib\"]\n\n\
          [target.desktop.adapters]\ngreeting.number = \"native_greeter.number\"\n",
     ),
@@ -27,11 +28,11 @@ const GREETER: [(&str, &str); 7] = [
         "module greeting\n\n@export\n@port\nfn number(): Int\n",
     ),
     (
-        "native_greeter.croft",
-        "module native_greeter\n\n@adapter(greeting.number)\nfn number(): Int { native read_greeting() }\n",
+        "adapters/native_greeter.croft",
+        "module native_greeter\n\n@adapter(greeting.number, native: \"../c/greet.c\", libraries: \"greet\")\nfn number(): Int { native read_greeting() }\n",
     ),
     (
-        "plain_greeter.croft",
+        "adapters/plain_greeter.croft",
         "module plain_greeter\n\n@adapter(greeting.number)\nfn number(): Int { 7 }\n",
     ),
     (
@@ -40,13 +41,13 @@ const GREETER: [(&str, &str); 7] = [
          @io\nfn run() {\n  let given = number()\n\n  print(\"package {given}\")\n}\n",
     ),
     (
-        "greet.c",
+        "c/greet.c",
         "#include <greet.h>\n#include \"program.h\"\n#include \"greetings_offset.h\"\n\nvoid read_greeting(croft_int *out)\n{\n    *out = greet_number() + GREETING_OFFSET;\n}\n",
     ),
-    ("offset.h", "#define GREETING_OFFSET 0\n"),
+    ("c/greetings_offset.h", "#define GREETING_OFFSET 0\n"),
 ];
 
-/// A program that prints the number the listed greeter gives.
+/// A program that prints the number the greeter it takes gives.
 const SHOP: &str = "\
 module till
 
@@ -60,7 +61,7 @@ fn run() {
 }
 ";
 
-/// The program's croft.toml: `desktop` lists the native greeter, `plain`
+/// The program's croft.toml: `desktop` takes the native greeter, `plain`
 /// the one that calls nothing. Only the program's own target settings say
 /// where the library is.
 const SHOP_MANIFEST: &str = "\
@@ -98,9 +99,7 @@ fn workspace(name: &str) -> Option<PathBuf> {
     fs::create_dir_all(vendor.join("include")).unwrap();
     fs::create_dir_all(vendor.join("lib")).unwrap();
 
-    for (file, text) in GREETER {
-        fs::write(greeter.join(file), text).unwrap();
-    }
+    write_files(&greeter, &GREETER);
 
     fs::write(vendor.join("include/greet.h"), "int greet_number(void);\n").unwrap();
     fs::write(
@@ -135,6 +134,15 @@ fn workspace(name: &str) -> Option<PathBuf> {
     Some(root)
 }
 
+/// Writes each file, a path inside `folder` and its text.
+fn write_files(folder: &Path, files: &[(&str, &str)]) {
+    for (file, text) in files {
+        let path = folder.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+}
+
 /// Runs `croft run` on `folder` for `target`, with `CC` unset and no
 /// pkg-config.
 fn croft_run(folder: &Path, target: &str) -> Output {
@@ -156,9 +164,25 @@ fn printed(output: &Output) -> (String, String) {
     )
 }
 
-/// A target that lists the package's native adapter builds its C, copied
+/// The C files and headers Croft copied for `target` in `folder`, leaving
+/// out the ones it writes itself.
+fn copied_files(folder: &Path, target: &str) -> Vec<String> {
+    let written = ["croft.h", "program.h", "program.c"];
+
+    let mut files: Vec<String> = fs::read_dir(folder.join("target/croft").join(target))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|file| file.ends_with(".c") || file.ends_with(".h"))
+        .filter(|file| !written.contains(&file.as_str()) && !file.starts_with("croft_"))
+        .collect();
+
+    files.sort();
+    files
+}
+
+/// A target that takes the package's native adapter builds its C, copied
 /// with the package's name in front, and links its library. One that
-/// lists the other adapter builds neither.
+/// takes the other adapter builds neither.
 #[test]
 fn builds_a_package_adapter_c_only_where_it_is_bound() {
     let Some(root) = workspace("bound") else {
@@ -172,32 +196,24 @@ fn builds_a_package_adapter_c_only_where_it_is_bound() {
 
     assert!(ran.status.success(), "{errors}");
     assert_eq!(out, "42\n");
-    assert!(shop
-        .join("target/croft/desktop/greetings_greet.c")
-        .is_file());
+    assert_eq!(
+        copied_files(&shop, "desktop"),
+        ["greetings_greet.c", "greetings_offset.h"]
+    );
 
     let ran = croft_run(&shop, "plain");
     let (out, errors) = printed(&ran);
 
     assert!(ran.status.success(), "{errors}");
     assert_eq!(out, "7\n");
-
-    let plain: Vec<String> = fs::read_dir(shop.join("target/croft/plain"))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-
-    assert!(
-        !plain.iter().any(|file| file.starts_with("greetings_")),
-        "{plain:?}"
-    );
+    assert_eq!(copied_files(&shop, "plain"), Vec::<String>::new());
 
     fs::remove_dir_all(root).ok();
 }
 
-/// A package's own targets use its `[adapter]` tables too, so it runs by
-/// itself without listing its C again. Its C is copied with the package's
-/// name in front there as well, so it includes its header by one name.
+/// A package's own targets build its adapters' C too, so it runs by itself
+/// with nothing listed in its croft.toml. There it's the program, so its
+/// files keep their own names.
 #[test]
 fn a_package_runs_by_itself_with_its_adapter_c() {
     let Some(root) = workspace("alone") else {
@@ -211,29 +227,24 @@ fn a_package_runs_by_itself_with_its_adapter_c() {
 
     assert!(ran.status.success(), "{errors}");
     assert_eq!(out, "package 42\n");
-
-    let built = greeter.join("target/croft/desktop");
-
-    assert!(built.join("greetings_greet.c").is_file());
-    assert!(built.join("greetings_offset.h").is_file());
-    assert!(!built.join("greet.c").exists());
+    assert_eq!(
+        copied_files(&greeter, "desktop"),
+        ["greet.c", "greetings_offset.h"]
+    );
 
     fs::remove_dir_all(root).ok();
 }
 
-/// The package `freight`: one adapter whose C is shared by every machine,
-/// `c/board.c` with its header, plus a file of its own for `desktop` and
-/// for `terminal`. Each machine's file gives a different number. Its own
-/// target is for `terminal`.
+/// The package `freight`: C for each machine sits on an adapter of its
+/// own, and both adapters share `c/board.c`, whose header sits beside it.
+/// Each machine's file gives a different number. Its own target takes the
+/// terminal's adapter. `c/unused.c` isn't C, so building it would fail.
 const FREIGHT: [(&str, &str); 8] = [
     (
         "croft.toml",
         "[package]\nname = \"freight\"\nversion = \"0.1.0\"\n\n\
-         [adapter.native_display]\nnative = [\"c/board.c\", \"c/board.h\"]\n\n\
-         [adapter.native_display.desktop]\nnative = [\"c/desktop.c\"]\n\n\
-         [adapter.native_display.terminal]\nnative = [\"c/terminal.c\"]\n\n\
-         [target.own]\nmain = \"dispatch.run\"\nmachine = \"terminal\"\n\n\
-         [target.own.adapters]\ndispatch.bay = \"native_display.bay\"\n",
+         [target.own]\nmain = \"dispatch.run\"\n\n\
+         [target.own.adapters]\ndispatch.bay = \"terminal_display.bay\"\n",
     ),
     (
         "dispatch.croft",
@@ -241,13 +252,14 @@ const FREIGHT: [(&str, &str); 8] = [
          @io\nfn run() {\n  let given = bay()\n\n  print(\"bay {given}\")\n}\n",
     ),
     (
-        "native_display.croft",
-        "module native_display\n\n@adapter(dispatch.bay)\nfn bay(): Int { native board_bay() }\n",
+        "desktop_display.croft",
+        "module desktop_display\n\n@adapter(dispatch.bay, native: [\"c/board.c\", \"c/desktop.c\"])\nfn bay(): Int { native board_bay() }\n",
     ),
     (
-        "c/board.h",
-        "long machine_bay(void);\n",
+        "terminal_display.croft",
+        "module terminal_display\n\n@adapter(dispatch.bay, native: [\"c/board.c\", \"c/terminal.c\"])\nfn bay(): Int { native board_bay() }\n",
     ),
+    ("c/freight_board.h", "long machine_bay(void);\n"),
     (
         "c/board.c",
         "#include \"program.h\"\n#include \"freight_board.h\"\n\nvoid board_bay(croft_int *out)\n{\n    *out = (croft_int) machine_bay();\n}\n",
@@ -260,13 +272,9 @@ const FREIGHT: [(&str, &str); 8] = [
         "c/terminal.c",
         "#include \"freight_board.h\"\n\nlong machine_bay(void)\n{\n    return 2;\n}\n",
     ),
-    (
-        "c/unused.c",
-        "This file isn't C, so building it would fail.\n",
-    ),
 ];
 
-/// A program with two targets listing `freight`'s adapters, one for each
+/// A program with two targets, each taking `freight`'s adapter for its
 /// machine.
 const YARD_MANIFEST: &str = "\
 [package]
@@ -277,20 +285,18 @@ freight = { path = \"../freight\" }
 
 [target.desktop]
 main = \"gate.run\"
-machine = \"desktop\"
 
 [target.desktop.adapters]
-freight.dispatch.bay = \"freight.native_display.bay\"
+freight.dispatch.bay = \"freight.desktop_display.bay\"
 
 [target.terminal]
 main = \"gate.run\"
-machine = \"terminal\"
 
 [target.terminal.adapters]
-freight.dispatch.bay = \"freight.native_display.bay\"
+freight.dispatch.bay = \"freight.terminal_display.bay\"
 ";
 
-/// A program that prints the bay the bound display gives.
+/// A program that prints the bay the display it takes gives.
 const YARD: &str = "\
 module gate
 
@@ -311,11 +317,12 @@ fn machines_workspace(name: &str) -> PathBuf {
     fs::remove_dir_all(&root).ok();
 
     let freight = root.join("freight");
-    fs::create_dir_all(freight.join("c")).unwrap();
-
-    for (file, text) in FREIGHT {
-        fs::write(freight.join(file), text).unwrap();
-    }
+    write_files(&freight, &FREIGHT);
+    fs::write(
+        freight.join("c/unused.c"),
+        "This file isn't C, so building it would fail.\n",
+    )
+    .unwrap();
 
     let yard = root.join("yard");
     fs::create_dir_all(&yard).unwrap();
@@ -325,22 +332,10 @@ fn machines_workspace(name: &str) -> PathBuf {
     root
 }
 
-/// The files Croft wrote for `target` in `folder`.
-fn built_files(folder: &Path, target: &str) -> Vec<String> {
-    let mut files: Vec<String> = fs::read_dir(folder.join("target/croft").join(target))
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|file| file.starts_with("freight_") && !file.ends_with(".o"))
-        .collect();
-
-    files.sort();
-    files
-}
-
-/// Two targets listing one adapter for two machines each build the
-/// adapter's own C and only their own machine's.
+/// Two targets taking an adapter each for their machine build the C both
+/// share once, and only their own machine's file.
 #[test]
-fn each_target_builds_the_c_for_its_machine() {
+fn each_target_builds_the_c_of_the_adapter_it_takes() {
     let root = machines_workspace("machines");
     let yard = root.join("yard");
 
@@ -352,7 +347,7 @@ fn each_target_builds_the_c_for_its_machine() {
         assert_eq!(out, bay, "{target}");
 
         assert_eq!(
-            built_files(&yard, target),
+            copied_files(&yard, target),
             [
                 "freight_board.c".to_string(),
                 "freight_board.h".to_string(),
@@ -361,53 +356,102 @@ fn each_target_builds_the_c_for_its_machine() {
         );
     }
 
-    fs::remove_dir_all(root).ok();
-}
-
-/// A package's own target says which machine it's for too.
-#[test]
-fn a_package_target_builds_the_c_for_its_machine() {
-    let root = machines_workspace("own_machine");
-    let freight = root.join("freight");
-
-    let ran = croft_run(&freight, "own");
+    let ran = croft_run(&root.join("freight"), "own");
     let (out, errors) = printed(&ran);
 
     assert!(ran.status.success(), "{errors}");
     assert_eq!(out, "bay 2\n");
     assert_eq!(
-        built_files(&freight, "own"),
-        ["freight_board.c", "freight_board.h", "freight_terminal.c"]
+        copied_files(&root.join("freight"), "own"),
+        ["board.c", "freight_board.h", "terminal.c"]
     );
 
     fs::remove_dir_all(root).ok();
 }
 
-/// `croft check` stops a target that takes the adapter without saying
-/// which machine it's for, at the line that names it. A machine whose name is in the
-/// target's is the one it suggests.
+/// A program with a lamp port and two adapters for it, each naming its own
+/// C file in a folder of its own, and its own library. The dim lamp's
+/// header sits beside its C.
+const LAMPS: [(&str, &str); 7] = [
+    (
+        "croft.toml",
+        "[package]\nname = \"lamps\"\n\n\
+         [target.bright]\nmain = \"lamp.main\"\n\n[target.bright.adapters]\nlamp.glow = \"bright_lamp.glow\"\n\n\
+         [target.dim]\nmain = \"lamp.main\"\n\n[target.dim.adapters]\nlamp.glow = \"dim_lamp.glow\"\n",
+    ),
+    (
+        "lamp/lamp.croft",
+        "module lamp\n\nimport { print } from std.console\n\n@export\n@port\nfn glow(): Int\n\n\
+         @io\nfn main() {\n  let level = glow()\n\n  print(\"{level}\")\n}\n",
+    ),
+    (
+        "lamp/bright_lamp.croft",
+        "module bright_lamp\n\n@adapter(lamp.glow, native: \"../c/bright/bright.c\", libraries: [\"m\"])\nfn glow(): Int { native bright_glow() }\n",
+    ),
+    (
+        "lamp/dim_lamp.croft",
+        "module dim_lamp\n\n@adapter(lamp.glow, libraries: \"c\", native: [\"../c/dim/dim.c\"])\nfn glow(): Int { native dim_glow() }\n",
+    ),
+    (
+        "c/bright/bright.c",
+        "#include \"program.h\"\n\nvoid bright_glow(croft_int *out)\n{\n    *out = 9;\n}\n",
+    ),
+    (
+        "c/dim/dim.c",
+        "#include \"program.h\"\n#include \"dim.h\"\n\nvoid dim_glow(croft_int *out)\n{\n    *out = DIM_LEVEL;\n}\n",
+    ),
+    ("c/dim/dim.h", "#define DIM_LEVEL 2\n"),
+];
+
+/// Two targets taking two adapters with different C and libraries each
+/// copy only their own adapter's C, with the header beside it, and link
+/// only its library. The program's own files keep their names.
 #[test]
-fn reports_a_target_without_a_machine_at_its_binding() {
-    let root = machines_workspace("no_machine");
-    let yard = root.join("yard");
+fn a_target_builds_and_links_only_the_c_of_adapters_it_takes() {
+    let folder = std::env::temp_dir().join(format!("croft_cli_lamps_{}", std::process::id()));
+    fs::remove_dir_all(&folder).ok();
+    write_files(&folder, &LAMPS);
 
-    let manifest = YARD_MANIFEST.replace("machine = \"terminal\"\n", "");
-    fs::write(yard.join("croft.toml"), manifest).unwrap();
-
-    let checked = Command::new(env!("CARGO_BIN_EXE_croft"))
-        .args(["check"])
-        .arg(&yard)
-        .output()
-        .expect("croft runs");
-    let (out, errors) = printed(&checked);
-
-    assert!(!checked.status.success(), "{out}");
-    assert!(
-        errors.contains("croft.toml:18:25: error: `freight.native_display` has C for the machines `desktop` and `terminal`, but target `terminal` doesn't say which machine it's for: add one under `[target.terminal]`, such as `machine = \"terminal\"`"),
-        "{errors}"
+    // A C compiler that writes down how it was called, then builds.
+    let log = folder.join("cc.log");
+    let cc = folder.join("logging-cc");
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >> '{}'\nexec cc \"$@\"\n",
+        log.display()
     );
+    fs::write(&cc, script).unwrap();
 
-    fs::remove_dir_all(root).ok();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+
+    for (target, level, copied, library, left_out) in [
+        ("bright", "9\n", vec!["bright.c"], "-lm", "-lc"),
+        ("dim", "2\n", vec!["dim.c", "dim.h"], "-lc", "-lm"),
+    ] {
+        fs::remove_file(&log).ok();
+
+        let ran = Command::new(env!("CARGO_BIN_EXE_croft"))
+            .arg("run")
+            .arg(&folder)
+            .args(["--target", target])
+            .env("CC", &cc)
+            .env("PKG_CONFIG", folder.join("no-pkg-config"))
+            .output()
+            .expect("croft runs");
+        let (out, errors) = printed(&ran);
+
+        assert!(ran.status.success(), "{target}: {out}{errors}");
+        assert_eq!(out, level, "{target}");
+        assert_eq!(copied_files(&folder, target), copied, "{target}");
+
+        let called = fs::read_to_string(&log).unwrap();
+        let words: Vec<&str> = called.split_whitespace().collect();
+
+        assert!(words.contains(&library), "{target}: {called}");
+        assert!(!words.contains(&left_out), "{target}: {called}");
+    }
+
+    fs::remove_dir_all(folder).ok();
 }
 
 /// A program that reads the clock and calls nothing else of the standard

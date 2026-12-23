@@ -7,9 +7,10 @@
 mod merge;
 mod ports;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use croft_syntax::ast::*;
+use croft_syntax::SourceId;
 
 /// The whole program: every context with its parts merged, the project
 /// file, and what checking learned.
@@ -30,6 +31,9 @@ pub struct Program {
     /// The files the program was checked from, as they were given, so it
     /// can be checked again for a target that sets constants of its own.
     pub parsed: Vec<File>,
+    /// Where each source file is, by its `SourceId`, for the paths written
+    /// in it: only files whose reader said where they are.
+    pub locations: HashMap<SourceId, FileLocation>,
 }
 
 /// One context, with the declarations from every file's part of it.
@@ -114,6 +118,12 @@ impl Program {
         let mut program = Program::default();
 
         for file in files {
+            if let Some(location) = &file.location {
+                for source in sources_in(&file) {
+                    program.locations.insert(source, location.clone());
+                }
+            }
+
             for part in file.contexts {
                 let name = part.name.name.clone();
 
@@ -139,4 +149,26 @@ impl Program {
 
         program
     }
+}
+
+/// The source ids the declarations of `file` are written under: its
+/// modules' names and its functions'. A file is parsed under one, but a
+/// file with no module header gets its name later, so each is taken.
+fn sources_in(file: &File) -> Vec<SourceId> {
+    let mut sources = Vec::new();
+
+    for part in &file.contexts {
+        sources.push(part.name.span.source);
+
+        for item in &part.items {
+            if let ContextItem::Function(function) = item {
+                sources.push(function.name.span.source);
+            }
+        }
+    }
+
+    sources.sort_by_key(|source| source.0);
+    sources.dedup();
+
+    sources
 }

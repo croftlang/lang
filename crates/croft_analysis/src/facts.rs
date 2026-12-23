@@ -99,6 +99,10 @@ pub struct Facts {
     /// the one its adapters table names, or the standard adapter for its
     /// machine.
     pub bindings: HashMap<String, Vec<(crate::types::Resolved, crate::types::Resolved)>>,
+    /// The C each adapter names in its decorator, by its module and name.
+    /// A target builds that of the adapters in its `bindings`
+    /// (`Program::target_c`).
+    pub adapter_c: std::collections::BTreeMap<(String, String), crate::native::AdapterC>,
     /// The type a value was written to have, where that differs from its own,
     /// as with the `Int` in `let price: Decimal<2> = 3`.
     pub wanted: HashMap<ExprId, Type>,

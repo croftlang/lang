@@ -158,7 +158,7 @@ fn what_they_run(name: &str, packages: &[Package], files: &[SourceFile]) -> Vec<
     reached.sort_by(|a, b| a.name.cmp(&b.name));
 
     let lines: Vec<String> = (reached.iter())
-        .filter_map(|package| native_c(package).map(|adapters| (package, adapters)))
+        .filter_map(|package| native_c(package, files).map(|adapters| (package, adapters)))
         .map(|(package, adapters)| {
             let mut said = format!(
                 "{} has native C for these modules of adapters: {adapters}. Native C can do anything the program can, so read it before a target takes an adapter from one.",
@@ -188,47 +188,94 @@ fn what_they_run(name: &str, packages: &[Package], files: &[SourceFile]) -> Vec<
     }
 }
 
-/// The adapters of `package` that carry native C, with the libraries they
-/// link, or `None` when it has none.
-fn native_c(package: &Package) -> Option<String> {
-    let adapters: Vec<String> = (package.adapters.iter())
-        .filter(|adapter| {
-            let machines = (adapter.machines.iter())
-                .any(|machine| !machine.native.is_empty() || !machine.libraries.is_empty());
-
-            !adapter.native.is_empty() || !adapter.libraries.is_empty() || machines
-        })
-        .map(|adapter| {
-            let mut libraries: Vec<&str> = Vec::new();
-
-            // A library one of its machines links is listed too, once.
-            let machines = adapter
-                .machines
-                .iter()
-                .flat_map(|machine| &machine.libraries);
-
-            for library in adapter.libraries.iter().chain(machines) {
-                if !libraries.contains(&library.name.as_str()) {
-                    libraries.push(&library.name);
-                }
-            }
-
-            match libraries[..] {
-                [] => format!("`{}`", adapter.name.name),
-                _ => format!("`{}`, linking {}", adapter.name.name, libraries.join(", ")),
-            }
+/// The modules of adapters of `package` that carry native C, with the
+/// libraries they link, or `None` when it has none.
+fn native_c(package: &Package, files: &[SourceFile]) -> Option<String> {
+    let modules: Vec<String> = (native_modules(package, files).iter())
+        .map(|(module, libraries)| match libraries[..] {
+            [] => format!("`{module}`"),
+            _ => format!("`{module}`, linking {}", libraries.join(", ")),
         })
         .collect();
 
-    (!adapters.is_empty()).then(|| adapters.join("; "))
+    (!modules.is_empty()).then(|| modules.join("; "))
+}
+
+/// Each module of `package` with an adapter that names C files or
+/// libraries in its decorator, in the order they're found, with the
+/// libraries its adapters link, each once.
+fn native_modules(package: &Package, files: &[SourceFile]) -> Vec<(String, Vec<String>)> {
+    let mut modules: Vec<(String, Vec<String>)> = Vec::new();
+
+    for (context, function) in package_adapters(package, files) {
+        let Some(decorator) = function.decorator("adapter") else {
+            continue;
+        };
+
+        let native = decorator.texts("native");
+        let libraries = decorator.texts("libraries");
+
+        if native.is_empty() && libraries.is_empty() {
+            continue;
+        }
+
+        let at = match (modules.iter()).position(|(module, _)| *module == context) {
+            Some(at) => at,
+            None => {
+                modules.push((context.clone(), Vec::new()));
+                modules.len() - 1
+            }
+        };
+
+        for library in libraries {
+            if !modules[at].1.contains(&library.name) {
+                modules[at].1.push(library.name);
+            }
+        }
+    }
+
+    modules
+}
+
+/// Every `@adapter` function in `package`'s files, with the name of its
+/// module as the package writes it.
+fn package_adapters(
+    package: &Package,
+    files: &[SourceFile],
+) -> Vec<(String, croft_syntax::ast::FunctionDecl)> {
+    let own = files
+        .iter()
+        .filter(|file| file.package.as_ref() == Some(&package.prefix));
+
+    let mut found = Vec::new();
+
+    for file in own {
+        let Ok(parsed) = croft_syntax::parse(&file.text, SourceId(0)) else {
+            continue;
+        };
+
+        for context in parsed.contexts {
+            for item in context.items {
+                let croft_syntax::ast::ContextItem::Function(function) = item else {
+                    continue;
+                };
+
+                if function.adapted_port().is_some() {
+                    found.push((context.name.name.clone(), function));
+                }
+            }
+        }
+    }
+
+    found
 }
 
 /// The lines of an adapters table that fill ports with the adapters of
 /// `package`'s modules that carry native C, each named in full as the
 /// program names them, in the order they're written.
 fn table_lines(package: &Package, files: &[SourceFile]) -> Vec<String> {
-    let native: Vec<&str> = (package.adapters.iter())
-        .map(|adapter| adapter.name.name.as_str())
+    let native: Vec<String> = (native_modules(package, files).into_iter())
+        .map(|(module, _)| module)
         .collect();
 
     let prefix = &package.prefix;
@@ -245,33 +292,18 @@ fn table_lines(package: &Package, files: &[SourceFile]) -> Vec<String> {
     };
 
     let mut lines = Vec::new();
-    let own = files
-        .iter()
-        .filter(|file| file.package.as_ref() == Some(prefix));
 
-    for file in own {
-        let Ok(parsed) = croft_syntax::parse(&file.text, SourceId(0)) else {
+    for (module, function) in package_adapters(package, files) {
+        if !native.contains(&module) {
+            continue;
+        }
+
+        let Some(port) = function.adapted_port() else {
             continue;
         };
 
-        for context in &parsed.contexts {
-            if !native.contains(&context.name.name.as_str()) {
-                continue;
-            }
-
-            for item in &context.items {
-                let croft_syntax::ast::ContextItem::Function(function) = item else {
-                    continue;
-                };
-
-                let Some(port) = function.adapted_port() else {
-                    continue;
-                };
-
-                let adapter = format!("{}.{}", context.name.name, function.name.name);
-                lines.push(written_line(&in_full(&port.text()), &in_full(&adapter)));
-            }
-        }
+        let adapter = format!("{module}.{}", function.name.name);
+        lines.push(written_line(&in_full(&port.text()), &in_full(&adapter)));
     }
 
     lines
@@ -288,18 +320,14 @@ mod tests {
     use super::*;
 
     /// A package's module of adapters with native C is taken with lines
-    /// naming its adapters and their ports as the program names them.
+    /// naming its adapters and their ports as the program names them, and
+    /// said to link the libraries its adapters name.
     #[test]
     fn gives_the_table_lines_for_a_packages_native_adapters() {
-        let table =
-            "[package]\nname = \"freight\"\n\n[adapter.native_display]\nnative = [\"board.c\"]\n";
-        let manifest = Manifest::parse(table, SourceId(0)).unwrap();
-
         let package = Package {
             name: "freight".to_string(),
             folder: PathBuf::from("freight"),
             prefix: "freight".to_string(),
-            adapters: manifest.adapters,
             uses: Vec::new(),
         };
 
@@ -312,8 +340,8 @@ mod tests {
 
         let files = [
             file(
-                "module native_display\n\n@adapter(dispatch.bay)\nfn bay(): Int { native board_bay() }\n\n\
-                 @adapter(std.console.print)\nfn show(text: String) { native board_show(text) }\n",
+                "module native_display\n\n@adapter(dispatch.bay, native: \"board.c\", libraries: \"m\")\nfn bay(): Int { native board_bay() }\n\n\
+                 @adapter(std.console.print, native: \"board.c\")\nfn show(text: String) { native board_show(text) }\n",
                 Some("freight"),
             ),
             file(
@@ -329,6 +357,11 @@ mod tests {
                 "freight.dispatch.bay = \"freight.native_display.bay\"",
                 "std.console.print = \"freight.native_display.show\"",
             ]
+        );
+
+        assert_eq!(
+            native_c(&package, &files).as_deref(),
+            Some("`native_display`, linking m")
         );
     }
 

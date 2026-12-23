@@ -179,7 +179,7 @@ fn checked(sources: &[Source]) -> Result<Program, Box<Response>> {
     }
 
     // A program checked here has no packages.
-    check_sources(sources, FALLBACK_NAME, &[])
+    check_sources(sources, FALLBACK_NAME)
         .map_err(|diagnostics| Box::new(Response::diagnosed(sources, &diagnostics)))
 }
 

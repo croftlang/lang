@@ -239,47 +239,10 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
             return Err(name_error(&target_name, TARGET_NAME));
         }
 
+        // A target's `native` and `libraries` are kept only for `croft
+        // check` to say they've moved onto the adapters that call them.
         let native: Vec<Identifier> = target.native.iter().map(name).collect();
-
-        if let Some(file) = native.iter().find(|file| !is_plain_file(&file.name)) {
-            return Err(Diagnostic::new(
-                format!("native file `{}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`", file.name),
-                file.span,
-            ));
-        }
-
-        let replacing = native
-            .iter()
-            .find_map(|file| generated_file(&file.name).map(|generated| (file, generated)));
-
-        if let Some((file, generated)) = replacing {
-            return Err(Diagnostic::new(
-                format!(
-                    "native file `{}` would replace Croft's own `{generated}` in `target/croft/{}`: rename it",
-                    file.name, target_name.name
-                ),
-                file.span,
-            ));
-        }
-
-        if let Some((first, second)) = same_file_name(&native) {
-            return Err(Diagnostic::new(
-                format!(
-                    "native files `{}` and `{}` would overwrite each other in `target/croft/{}`: rename one",
-                    first.name, second.name, target_name.name
-                ),
-                second.span,
-            ));
-        }
-
         let libraries: Vec<Identifier> = target.libraries.iter().map(name).collect();
-
-        if let Some(library) = libraries
-            .iter()
-            .find(|library| !is_plain_library(&library.name))
-        {
-            return Err(library_error(library));
-        }
 
         let machine = target.machine.as_ref().map(name);
 
@@ -376,39 +339,23 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         dependencies.push(read_dependency(text, source, name(key), dependency)?);
     }
 
+    // The old `[adapter.<name>]` tables are kept only for `croft check` to
+    // say the C they list has moved into the decorator.
     let mut adapters = Vec::new();
 
     for (adapter_name, adapter) in &raw.adapter {
-        let native: Vec<Identifier> = adapter.native.iter().map(name).collect();
-        let libraries: Vec<Identifier> = adapter.libraries.iter().map(name).collect();
-
-        check_adapter_files(&native, &libraries)?;
-
-        let mut machines = Vec::new();
-
-        for (machine_name, machine) in &adapter.machines {
-            let machine_name = name(machine_name);
-
-            if !is_plain_name(&machine_name.name) {
-                return Err(name_error(&machine_name, MACHINE_NAME));
-            }
-
-            let native: Vec<Identifier> = machine.native.iter().map(name).collect();
-            let libraries: Vec<Identifier> = machine.libraries.iter().map(name).collect();
-
-            check_adapter_files(&native, &libraries)?;
-
-            machines.push(MachineFiles {
-                name: machine_name,
-                native,
-                libraries,
-            });
-        }
+        let machines = (adapter.machines.iter())
+            .map(|(machine_name, machine)| MachineFiles {
+                name: name(machine_name),
+                native: machine.native.iter().map(name).collect(),
+                libraries: machine.libraries.iter().map(name).collect(),
+            })
+            .collect();
 
         adapters.push(AdapterFiles {
             name: name(adapter_name),
-            native,
-            libraries,
+            native: adapter.native.iter().map(name).collect(),
+            libraries: adapter.libraries.iter().map(name).collect(),
             machines,
         });
     }
@@ -419,38 +366,7 @@ pub fn parse(text: &str, source: SourceId) -> Result<Manifest, Diagnostic> {
         dependencies,
         adapters,
         targets,
-        package_adapters: Vec::new(),
     })
-}
-
-/// The C files and libraries of an `[adapter.<name>]` table, or of one of
-/// its machines: each file has a plain name and is inside the project,
-/// and each library has a plain name.
-fn check_adapter_files(native: &[Identifier], libraries: &[Identifier]) -> Result<(), Diagnostic> {
-    if let Some(file) = native.iter().find(|file| !is_plain_file(&file.name)) {
-        return Err(Diagnostic::new(
-            format!("native file `{}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`", file.name),
-            file.span,
-        ));
-    }
-
-    if let Some(outside) = native.iter().find(|file| !is_inside(&file.name)) {
-        let message = format!(
-            "native file `{}` isn't inside the project: an adapter's C files must be, so they go wherever the project does",
-            outside.name
-        );
-
-        return Err(Diagnostic::new(message, outside.span));
-    }
-
-    if let Some(library) = libraries
-        .iter()
-        .find(|library| !is_plain_library(&library.name))
-    {
-        return Err(library_error(library));
-    }
-
-    Ok(())
 }
 
 /// One package from `[dependencies]`: its name, which must be one a prefix
@@ -583,16 +499,6 @@ pub fn is_version(version: &str) -> bool {
         && (parts.iter()).all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
 }
 
-/// Whether `path` names a place inside the project folder:
-/// it isn't empty, doesn't start at the top of a drive, and never steps up
-/// with `..`.
-fn is_inside(path: &str) -> bool {
-    let from_top = path.starts_with(['/', '\\']) || path.contains(':');
-    let steps_up = path.split(['/', '\\']).any(|segment| segment == "..");
-
-    !path.trim().is_empty() && !from_top && !steps_up
-}
-
 /// A name `croft.toml` gives, for the error when it isn't plain: what
 /// it's called with and without its article, and how a good one is written.
 struct NameSetting {
@@ -640,7 +546,7 @@ fn is_plain_name(name: &str) -> bool {
 /// beside the generated C under that name and handed to the C compiler on
 /// a shell line, so the name must mean nothing to the shell. The folders
 /// before it are only read, so they're left alone.
-fn is_plain_file(path: &str) -> bool {
+pub(crate) fn is_plain_file(path: &str) -> bool {
     let file = file_name(path);
 
     !file.is_empty()
@@ -654,7 +560,7 @@ fn is_plain_file(path: &str) -> bool {
 /// `.` and `+`, not starting with `-` or `.`. It's given to the linker as
 /// `-l<name>` on the shell line that builds the C, so it must mean nothing
 /// to the shell.
-fn is_plain_library(name: &str) -> bool {
+pub(crate) fn is_plain_library(name: &str) -> bool {
     !name.is_empty()
         && !name.starts_with(['-', '.'])
         && name
@@ -664,7 +570,7 @@ fn is_plain_library(name: &str) -> bool {
 
 /// The error for a library whose name isn't plain. One written as the
 /// linker's option, `-lpq`, is told the name to write instead.
-fn library_error(library: &Identifier) -> Diagnostic {
+pub(crate) fn library_error(library: &Identifier) -> Diagnostic {
     let bare = library
         .name
         .strip_prefix("-l")
@@ -695,7 +601,7 @@ fn file_name(path: &str) -> &str {
 /// (`GENERATED_FILES`), or a standard adapter's C such as `croft_files.c`.
 /// Names are compared whatever their case, since macOS and Windows file
 /// systems don't tell `Program.c` from `program.c`.
-fn generated_file(path: &str) -> Option<&'static str> {
+pub(crate) fn generated_file(path: &str) -> Option<&'static str> {
     let file = file_name(path);
 
     let adapters = (croft_std::CONTEXTS.iter())
@@ -705,21 +611,6 @@ fn generated_file(path: &str) -> Option<&'static str> {
     (GENERATED_FILES.into_iter())
         .chain(adapters)
         .find(|generated| generated.eq_ignore_ascii_case(file))
-}
-
-/// The first native file whose file name an earlier one already has, with
-/// that earlier one. Both are copied into the target's folder under their
-/// file names, so the second would overwrite the first. Names are compared
-/// whatever their case, as in `generated_file`.
-fn same_file_name(native: &[Identifier]) -> Option<(&Identifier, &Identifier)> {
-    native.iter().enumerate().find_map(|(at, second)| {
-        let name = file_name(&second.name);
-
-        native[..at]
-            .iter()
-            .find(|first| file_name(&first.name).eq_ignore_ascii_case(name))
-            .map(|first| (first, second))
-    })
 }
 
 /// The error for a package or target name that isn't plain.
