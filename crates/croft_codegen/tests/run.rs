@@ -9046,6 +9046,9 @@ fn asks_for_the_length_of_a_string_passed_to_native() {
 /// constant `WIDTH`, its enum `Speed` and that enum's `Fast`. Croft renames
 /// its own C names, so the C builds, each native gets what Croft passes
 /// it, and an adapter written where it's called leaves no function behind.
+/// desktop.h, beside screen.c, is for another machine and declares no
+/// native the program calls, so program.c doesn't include it, and what it
+/// declares renames nothing.
 #[test]
 fn keeps_croft_names_clear_of_the_natives() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_names");
@@ -9053,6 +9056,18 @@ fn keeps_croft_names_clear_of_the_natives() {
 
     let header = fs::read_to_string(output.join("program.h")).unwrap();
     let program = fs::read_to_string(output.join("program.c")).unwrap();
+
+    // Only the header that declares a native the program calls.
+    assert!(
+        program.contains("#include \"program.h\"\n#include \"screen.h\"\n\n"),
+        "{program}"
+    );
+    assert!(!program.contains("desktop.h"), "{program}");
+    assert!(
+        program.contains(" screen_speed = screen_Speed_Slow;\n"),
+        "{program}"
+    );
+    assert!(!program.contains("croft_own_screen_speed"), "{program}");
 
     for line in [
         "    screen_clear(255);\n",
@@ -9087,6 +9102,7 @@ fn keeps_croft_names_clear_of_the_natives() {
 
     fs::copy(source.join("screen.c"), output.join("screen.c")).unwrap();
     fs::copy(source.join("screen.h"), output.join("screen.h")).unwrap();
+    fs::copy(source.join("desktop.h"), output.join("desktop.h")).unwrap();
 
     let built = compile(
         &output,

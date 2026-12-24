@@ -1344,8 +1344,10 @@ adapter's C calls goes in the same list. A target builds the C of the
 adapters it takes, each file once however many adapters name it, and links
 their libraries once each, so a Spectrum target never sees a desktop's SDL
 files. Every `.h` in the folder of a C file it builds is copied beside it,
-so headers need no line, and `program.c` includes each one. A header beside
-the C declares the natives the adapter calls (see Native).
+so headers need no line, and `program.c` includes each one that declares a
+native the program calls. So a desktop header that includes `<SDL.h>` can
+sit beside a Spectrum's C without stopping the Spectrum's build. A header
+beside the C declares the natives the adapter calls (see Native).
 
 An adapter's body calls C with plain values and makes the port's result
 from what C gives back. C can't give back a `Result` or an `Option`, so an
@@ -1408,7 +1410,7 @@ Calls a C function by its own name: `native text_tile(column, row, tile)`.
 Only allowed inside `@adapter` functions, so every call to C goes through a
 port. The C function is plain C, declared in a header beside the C file the
 adapter names, which Croft copies beside the program and `program.c`
-includes after `program.h`. Snake's `terminal.h` declares the natives its
+includes after `program.h` when it declares a native the program calls. Snake's `terminal.h` declares the natives its
 adapters call:
 
 ```c

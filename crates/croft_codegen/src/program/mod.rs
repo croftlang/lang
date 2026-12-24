@@ -56,7 +56,7 @@ mod unused;
 use std::collections::BTreeSet;
 
 use croft_analysis::manifest::Processes;
-use croft_analysis::native::declared_names;
+use croft_analysis::native::{declared_functions, declared_names};
 use croft_analysis::Type;
 
 use crate::{GeneratedFile, Generator, TargetError};
@@ -274,6 +274,11 @@ impl<'a> Generator<'a> {
         // Native C can leave out a native the program no longer calls.
         let uses = natives::native_uses(&self.natives.borrow(), &source);
 
+        // The user's headers program.c includes: those that declare a
+        // native the program still calls.
+        let called = natives::called(&self.natives.borrow(), &source);
+        let user_headers = self.user_headers(&called);
+
         let natives = match uses.is_empty() {
             true => natives,
             false => format!(
@@ -292,7 +297,8 @@ impl<'a> Generator<'a> {
 
         // Croft's own C names are kept clear of those the user's C declares,
         // and calls to natives get their natives' names back.
-        let (header, source) = self.clear_of_natives(header, source, &reached);
+        let (header, source) =
+            self.clear_of_natives(header, source, &reached, &called, &user_headers);
 
         let runtime_header = RUNTIME_HEADER
             .replace(
@@ -341,7 +347,7 @@ impl<'a> Generator<'a> {
 
         // The headers that declare the natives, after program.h, which
         // they may include themselves for Croft's types.
-        let native_headers = self.native_headers();
+        let native_headers = self.native_headers(&user_headers);
 
         // A native's string is copied with C's own `strlen` and `memcpy`.
         let strings = match ["strlen", "memcpy"]
@@ -443,11 +449,35 @@ impl<'a> Generator<'a> {
         )
     }
 
+    /// The user's headers program.c includes, by the name each is copied
+    /// to, with its text: of those Croft copies beside the C files of the
+    /// adapters the target takes, in the order `target_headers` gives them,
+    /// each once, the ones that declare at least one native in `called`.
+    /// The rest are still copied, since the user's C may include them, but
+    /// a header for another machine, one that includes `<SDL.h>` beside a
+    /// Spectrum's C, would stop program.c building.
+    fn user_headers(&self, called: &BTreeSet<String>) -> Vec<(String, String)> {
+        let mut headers: Vec<(String, String)> = Vec::new();
+
+        for header in self.program.target_headers(&self.target) {
+            let name = header.copy_name(self.program);
+            let text = std::fs::read_to_string(&header.path).unwrap_or_default();
+
+            let declares_a_call =
+                (declared_functions(&text).iter()).any(|declared| called.contains(&declared.name));
+
+            if declares_a_call && !headers.iter().any(|(seen, _)| *seen == name) {
+                headers.push((name, text));
+            }
+        }
+
+        headers
+    }
+
     /// An `#include` line for each header that declares the natives: the
     /// standard adapters' the target binds, in order of name, then the
-    /// user's, those Croft copies beside the C files of the adapters the
-    /// target takes, in the order `target_headers` gives them, each once.
-    fn native_headers(&self) -> String {
+    /// user's in `user_headers`, each once.
+    fn native_headers(&self, user_headers: &[(String, String)]) -> String {
         let mut names: Vec<String> = (self.bindings.values())
             .filter_map(|adapter| croft_std::adapter(&adapter.context))
             .map(|adapter| adapter.header.to_string())
@@ -456,11 +486,9 @@ impl<'a> Generator<'a> {
         names.sort();
         names.dedup();
 
-        for header in self.program.target_headers(&self.target) {
-            let name = header.copy_name(self.program);
-
-            if !names.contains(&name) {
-                names.push(name);
+        for (name, _) in user_headers {
+            if !names.contains(name) {
+                names.push(name.clone());
             }
         }
 
@@ -473,11 +501,18 @@ impl<'a> Generator<'a> {
     /// own C names that a header program.c includes also declares, or that
     /// names a native the program calls, given another (see `own_names`),
     /// and each marked call to a native given the native's name. `reached`
-    /// is the standard adapters' C.
-    fn clear_of_natives(&self, header: String, source: String, reached: &str) -> (String, String) {
-        let mut declared: BTreeSet<String> = (self.natives.borrow().iter())
-            .map(|call| call.name.clone())
-            .collect();
+    /// is the standard adapters' C, `called` the natives the program calls
+    /// and `user_headers` the user's headers program.c includes. A header
+    /// it doesn't include renames nothing.
+    fn clear_of_natives(
+        &self,
+        header: String,
+        source: String,
+        reached: &str,
+        called: &BTreeSet<String>,
+        user_headers: &[(String, String)],
+    ) -> (String, String) {
+        let mut declared: BTreeSet<String> = called.clone();
 
         for adapter in
             (self.bindings.values()).filter_map(|adapter| croft_std::adapter(&adapter.context))
@@ -485,9 +520,8 @@ impl<'a> Generator<'a> {
             declared.extend(declared_names(adapter.h));
         }
 
-        for header in self.program.target_headers(&self.target) {
-            let text = std::fs::read_to_string(&header.path).unwrap_or_default();
-            declared.extend(declared_names(&text));
+        for (_, text) in user_headers {
+            declared.extend(declared_names(text));
         }
 
         let externs = self.extern_functions();

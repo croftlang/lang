@@ -39,14 +39,19 @@ pub struct NativeCall {
 /// native that only an unused adapter operation calls gets none, and native
 /// C can leave out what the program never calls with `#ifdef`.
 pub fn native_uses(calls: &[NativeCall], source: &str) -> Vec<String> {
-    let names: BTreeSet<&str> = (calls.iter())
-        .map(|call| call.name.as_str())
-        .filter(|name| mentions(source, &marked(name)))
-        .collect();
-
-    names
+    called(calls, source)
         .into_iter()
         .map(|name| format!("#define CROFT_USES_{name}"))
+        .collect()
+}
+
+/// The name of each native in `calls` that `source`, the program's C with
+/// the functions nothing can call left out, still calls.
+pub fn called(calls: &[NativeCall], source: &str) -> BTreeSet<String> {
+    (calls.iter())
+        .map(|call| call.name.as_str())
+        .filter(|name| mentions(source, &marked(name)))
+        .map(str::to_string)
         .collect()
 }
 

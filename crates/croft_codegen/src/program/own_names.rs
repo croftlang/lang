@@ -1,10 +1,10 @@
 //! Keeping Croft's own C names clear of the user's. program.c includes the
-//! headers beside the adapters' C and calls each native by its real name,
-//! so a C name Croft makes from the program's own names can be one the
-//! user's C declares too: the adapter `setup` in module `screen` is
-//! `screen_setup`, the name of the native it calls. Then C sees two
-//! different things under one name and won't build, or, for a macro,
-//! quietly takes the header's.
+//! headers beside the adapters' C that declare a native the program calls,
+//! and calls each native by its real name, so a C name Croft makes from the
+//! program's own names can be one the user's C declares too: the adapter
+//! `setup` in module `screen` is `screen_setup`, the name of the native it
+//! calls. Then C sees two different things under one name and won't build,
+//! or, for a macro, quietly takes the header's.
 //!
 //! So when the C is finished, each name Croft's own C declares that a
 //! header it includes also declares, or that names a native the program
