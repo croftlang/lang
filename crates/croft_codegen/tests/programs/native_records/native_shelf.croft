@@ -1,0 +1,13 @@
+module native_shelf
+
+import { Box } from shelf
+
+@adapter(shelf.filled, native: "natives.c")
+fn filled(mode: Int & Range(0, 4)): Box {
+  native shelf_fill(mode)
+}
+
+@adapter(shelf.boxes, native: "natives.c")
+fn boxes(mode: Int & Range(0, 4)): List<Box> & Length(0, 3) {
+  native shelf_fill_boxes(mode)
+}

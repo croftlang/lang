@@ -1,0 +1,40 @@
+// Records C fills through `T *out`, one on its own and some in a list.
+// Each is checked against its fields' constraints once C has written it,
+// as any value from outside is. Given arguments, C breaks one constraint:
+// one argument breaks `wide`, kept in a C type that holds up to 255, two
+// break `deep`, inside `Size`, three break `count`, and four break the
+// second box's `label` in the list.
+module shelf
+
+import { arguments, print } from std.console
+
+@export
+struct Size {
+  wide: Int & Range(0, 191)
+  deep: Int & Range(1, 1000)
+}
+
+@export
+struct Box {
+  size: Size
+  label: Int & Range(0, 9)
+  count: Int & Range(0, 100000)
+}
+
+@export
+@port
+fn filled(mode: Int & Range(0, 4)): Box
+
+@export
+@port
+fn boxes(mode: Int & Range(0, 4)): List<Box> & Length(0, 3)
+
+@export
+fn run() {
+  let mode = arguments().length()
+  let box = filled(mode)
+  print("{box.size.wide} {box.size.deep} {box.label} {box.count}")
+
+  let all = boxes(mode)
+  print("{all.length()} boxes")
+}

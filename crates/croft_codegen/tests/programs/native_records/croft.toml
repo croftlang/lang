@@ -1,0 +1,8 @@
+[package]
+name = "native_records"
+
+[target.test]
+main = "shelf.run"
+
+[target.test.adapters]
+shelf."*" = "native_shelf.*"

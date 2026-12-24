@@ -8995,6 +8995,62 @@ fn copies_a_native_string_into_a_result_with_its_own_length() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A record C fills through `T *out`, on its own or in a list, is checked
+/// against its fields' constraints once C has written it, as any value from
+/// outside is, however deep the field and whatever C type keeps it. With no
+/// arguments C keeps every constraint. Each number of arguments has C break
+/// another one, and the check stops the program.
+#[test]
+fn checks_records_c_fills() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_records");
+    let output = generate(&source, "test", "native_records");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "190 1000 9 100000\n2 boxes\n"
+    );
+    assert_eq!(ran.status.code(), Some(0));
+
+    for (arguments, failed) in [
+        (1, "Size: wide must satisfy Range(0, 191)\n"),
+        (2, "Size: deep must satisfy Range(1, 1000)\n"),
+        (3, "Box: count must satisfy Range(0, 100000)\n"),
+        (4, "Box: label must satisfy Range(0, 9)\n"),
+    ] {
+        let ran = std::process::Command::new(output.join("program"))
+            .args(vec!["x"; arguments])
+            .output()
+            .expect("it runs");
+
+        assert_eq!(String::from_utf8_lossy(&ran.stderr), failed, "{arguments}");
+        assert_eq!(ran.status.code(), Some(1), "{arguments}");
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A string passed to `native` whose most length isn't known is an error
 /// asking for a `Length` on the port's parameter, since Croft copies it
 /// into a C string with room for that many characters and a NUL.

@@ -101,9 +101,52 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
     }
 
+    /// Checks `value`, of type `ty`, that a native wrote, against every
+    /// constraint the fields of each record in it have, as any value from
+    /// outside is checked: C can write anything its C type holds. A record
+    /// on its own, inside another, or in a list, set, map or option, is
+    /// checked by its own function (see `Generator::native_check`).
+    pub fn check_from_native(&mut self, value: &str, ty: &Type) {
+        match self.gen.canonical(ty) {
+            Type::Named(named) => {
+                if let Some(check) = self.gen.native_check(&named) {
+                    self.line(format!("{check}(&{value});"));
+                }
+            }
+            Type::List(item) | Type::SizedList(item, _) | Type::Set(item) => {
+                self.check_items_from_native(value, "items", &item);
+            }
+            Type::Map(key, item) => {
+                self.check_items_from_native(value, "keys", &key);
+                self.check_items_from_native(value, "values", &item);
+            }
+            Type::Option(item) if self.gen.has_native_check(&item) => {
+                self.open(format!("if ({value}.some)"));
+                self.check_from_native(&format!("{value}.value"), &item);
+                self.close();
+            }
+            _ => {}
+        }
+    }
+
+    /// Checks each of the `part` of `value`, a list, set or map, of type
+    /// `item`, as `check_from_native` does, when that tests anything.
+    fn check_items_from_native(&mut self, value: &str, part: &str, item: &Type) {
+        if !self.gen.has_native_check(item) {
+            return;
+        }
+
+        let index = self.index_variable();
+        self.open(format!(
+            "for ({index} = 0; {index} < {value}.length; {index}++)"
+        ));
+        self.check_from_native(&format!("{value}.{part}[{index}]"), item);
+        self.close();
+    }
+
     /// Whether `constraint` is the built-in `Length` from 0, or less, to at
     /// least the most a value of `ty` holds, which no value of `ty` breaks.
-    pub(super) fn type_keeps(&self, ty: &Type, constraint: &ConstraintUse) -> bool {
+    pub(crate) fn type_keeps(&self, ty: &Type, constraint: &ConstraintUse) -> bool {
         let declared = (self
             .gen
             .model

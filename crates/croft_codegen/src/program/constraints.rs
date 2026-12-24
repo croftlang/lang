@@ -251,6 +251,124 @@ impl<'a> Generator<'a> {
         Some(name)
     }
 
+    /// The function that checks a value of `named` a native wrote against
+    /// its fields' constraints and its invariants, when it has any to
+    /// check: unlike `field_check`, it checks the `Range` that keeps a whole
+    /// number in a narrower C type too, unless that C type holds nothing
+    /// past it, and the records inside it, since C can write anything its C
+    /// types hold. A `Length` the C type of a string, list or map field
+    /// can't break isn't checked. Generated once for each type.
+    pub fn native_check(&self, named: &Resolved) -> Option<String> {
+        let ty = Type::Named(named.clone());
+
+        // An enum is left to its own C type, and an error never comes back
+        // from a native.
+        if named.kind == SymbolKind::Enum || self.model.is_error(&ty) {
+            return None;
+        }
+
+        let name = format!("croft_check_native_{}", c_name(named));
+        let parameters = [("value".to_string(), ty)];
+        let signature = self.signature(&name, &[], &parameters, None);
+
+        let written = (self.checks.borrow().iter())
+            .any(|(prototype, _)| prototype.strip_suffix(';') == Some(signature.as_str()));
+
+        if written {
+            return Some(name);
+        }
+
+        let place = CheckPlace {
+            context: &named.context,
+            label: &named.name,
+        };
+
+        let mut writer = self.check_writer(&place);
+        writer.bind_parameters(&parameters);
+
+        for (field, field_type, decl) in self.model.fields(named) {
+            // A flag is kept in a bit, which holds nothing but true or false.
+            if self.flag_bit(named, &field).is_some() {
+                continue;
+            }
+
+            let place = format!("p_value->{}", c_field(&field));
+            let field_type = self.kept_type(named, &field, &field_type);
+            let narrowing = self.narrowing_range(named, &field);
+            let what = format!("{}: {field}", named.name);
+
+            for constraint in &decl.constraints {
+                let kept = match &narrowing {
+                    Some(range) if range == constraint => {
+                        self.narrow_type_keeps(named, &field, constraint)
+                    }
+                    _ => writer.type_keeps(&field_type, constraint),
+                };
+
+                if !kept {
+                    writer.check_constraint(&place, &field_type, constraint, &what);
+                }
+            }
+
+            writer.check_contents_of(&place, &field_type, &decl.ty, &what, true);
+            writer.check_from_native(&place, &field_type);
+        }
+
+        // The fields are checked first, so an invariant only reads ones that keep theirs.
+        for invariant in &self.value_invariants(named) {
+            let Some(holds) = writer.invariant_holds(named, invariant, "(*p_value)") else {
+                continue;
+            };
+
+            let message = format!(
+                "{} must satisfy {}",
+                named.name,
+                invariant.constraint.text()
+            );
+            writer.line(format!("CROFT_CHECK({holds}, {});", self.c_text(&message)));
+        }
+
+        if writer.mark() == 0 {
+            return None;
+        }
+
+        self.add_check(writer, &signature, &parameters);
+
+        Some(name)
+    }
+
+    /// Whether `ty`, a value a native wrote, has anything `check_from_native`
+    /// checks: a record with a `native_check`, or one inside it.
+    pub fn has_native_check(&self, ty: &Type) -> bool {
+        match self.canonical(ty) {
+            Type::Named(named) => self.native_check(&named).is_some(),
+            Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
+                self.has_native_check(&item)
+            }
+            Type::Map(key, item) => self.has_native_check(&key) || self.has_native_check(&item),
+            _ => false,
+        }
+    }
+
+    /// Whether the narrower C type field `field` of `named` is kept in holds
+    /// nothing past `range`, the `Range` that decides it, so C can't break it:
+    /// `Range(0, 255)` in a `croft_u8`.
+    fn narrow_type_keeps(&self, named: &Resolved, field: &str, range: &ConstraintUse) -> bool {
+        let Some((low, high)) = self.range_of_constraint(&named.context, range) else {
+            return false;
+        };
+
+        let held = match self.narrow_field_type(named, field).as_deref() {
+            Some("croft_u8") => (0, 255),
+            Some("croft_i8") => (-128, 127),
+            Some("croft_i16") => (-32768, 32767),
+            Some("croft_u16") => (0, 65535),
+            _ => return false,
+        };
+
+        low <= held.0 && held.1 <= high
+    }
+
     /// The function that checks a whole number given to field `field` of
     /// `named`, before it's cut down to the narrower C type the field is
     /// kept in, against the `Range` that decides that type: cut down, 356

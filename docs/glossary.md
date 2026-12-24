@@ -1448,6 +1448,10 @@ come as their first byte, and the adapter passes how many there are itself:
 `native shelf_sum(data, data.length())`. A string C gives back is copied up
 to the port result's `Length` and cut there, and a NULL pointer gives the
 empty string. C gives back `Bytes` by writing up to `room` of them at `out`.
+A record C writes at `out`, on its own or in a list, set or map, is checked
+against its fields' constraints once C has written it, as any value from
+outside the program is, so C that breaks a field's `Range` stops the
+program with that field's message.
 
 A native no header beside the adapter's C declares is a `croft check` error
 that names the headers Croft looked in and shows a declaration to paste. So

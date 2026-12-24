@@ -395,7 +395,9 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// call's value (a flag is any number but 0). A string comes back as a
     /// `const char *`, copied into the result up to its room, and `Bytes`
     /// as many as C says it wrote into the room it's given. Anything else
-    /// is written through a last parameter `T *out`.
+    /// is written through a last parameter `T *out`, then each record in
+    /// it is checked against its fields' constraints, unless the native is
+    /// one of the standard adapters'.
     pub fn native_into(
         &mut self,
         function: &str,
@@ -410,6 +412,8 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.gen.natives.borrow_mut().push(NativeCall {
             name: function.to_string(),
         });
+
+        let standard = is_standard_native(function);
 
         // Marked until the C is finished, so it's never taken for one of
         // Croft's own functions of the same name.
@@ -447,8 +451,16 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         // Anything else is written through a pointer to its program.h type,
-        // in the size wanted.
-        self.call_to(function, passed, &want, into)
+        // in the size wanted, and checked once the user's C has written it,
+        // since it can break any constraint a record in it has. The
+        // standard adapters' C is Croft's own, tested with the runtime.
+        let place = self.call_to(function, passed, &want, into);
+
+        if !standard {
+            self.check_from_native(&place, &want);
+        }
+
+        place
     }
 
     /// One argument as native C takes it.
@@ -676,4 +688,16 @@ impl<'g, 'a> Writer<'g, 'a> {
 /// Whether a native giving back `ty` writes `Bytes`.
 pub fn gives_bytes(ty: &Type) -> bool {
     is_bytes(ty)
+}
+
+/// Whether `name` is a native of the standard adapters, which their own
+/// header declares: Croft's own C, such as `croft_time_today`.
+fn is_standard_native(name: &str) -> bool {
+    (croft_std::CONTEXTS.iter())
+        .flat_map(|context| context.adapters)
+        .any(|adapter| {
+            croft_analysis::native::declared_names(adapter.h)
+                .iter()
+                .any(|declared| declared == name)
+        })
 }
