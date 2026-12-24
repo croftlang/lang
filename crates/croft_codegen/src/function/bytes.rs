@@ -20,7 +20,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
         }
 
-        self.eval(value, None)
+        // A native's `Bytes` are made in the shared size when nothing
+        // gives them a room of their own.
+        let want = matches!(value.kind, ExprKind::Native(..)).then_some(&Type::Bytes);
+
+        self.eval(value, want)
     }
 
     /// `value` as a `croft_bytes_view`, as a `Bytes` parameter takes it.

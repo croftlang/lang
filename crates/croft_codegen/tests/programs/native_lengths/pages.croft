@@ -1,0 +1,122 @@
+// Ports whose adapters hold what a native gives back in a place with a
+// `Length` of its own: a `let`, an argument, a field, a list item, an
+// option or a result. Each place has room for the whole 111-character line,
+// longer than the shared string and `Bytes`, so a cut one shows.
+module pages
+
+import { print } from std.console
+
+@export
+struct Line: String & Length(0, 120)
+
+@export
+struct Page {
+  title: String & Length(0, 120)
+  data: Bytes & Length(0, 120)
+}
+
+@export
+enum Note {
+  Empty
+  Said(text: String & Length(0, 120))
+}
+
+@export
+error Missing
+
+@export
+@port
+fn held_text(): Option<String & Length(0, 120)>
+
+@export
+@port
+fn held_bytes(): Option<Bytes & Length(0, 120)>
+
+@export
+@port
+fn set_text(): String & Length(0, 120)
+
+@export
+@port
+fn short_text(): String & Length(0, 10)
+
+@export
+@port
+fn line(): Line
+
+@export
+@port
+fn passed(): Int
+
+@export
+@port
+fn passed_bytes(): Int
+
+@export
+@port
+fn page(): Page
+
+@export
+@port
+fn retitled(page: Page): Page
+
+@export
+@port
+fn note(): Note
+
+@export
+@port
+fn maybe(): Option<String & Length(0, 120)>
+
+@export
+@port
+fn tried(): Result<String & Length(0, 120), Missing>
+
+@export
+@port
+fn listed(): List<String & Length(0, 120)> & Length(0, 2)
+
+@export
+fn run() {
+  match held_text() {
+    Some(text) -> print(text)
+    None -> print("none")
+  }
+
+  match held_bytes() {
+    Some(data) -> print("{data.length()} bytes")
+    None -> print("no bytes")
+  }
+
+  print(set_text())
+  print(short_text())
+  print(line().value)
+  print("{passed()}")
+  print("{passed_bytes()} bytes")
+
+  let made = page()
+  print("{made.title.length()} {made.data.length()} bytes")
+
+  let again = retitled({ ..made, title: "none" })
+  print("{again.title.length()} {again.data.length()} bytes")
+
+  match note() {
+    Said(text) -> print("{text.length()}")
+    Empty -> print("empty")
+  }
+
+  match maybe() {
+    Some(text) -> print("{text.length()}")
+    None -> print("none")
+  }
+
+  match tried() {
+    Ok(text) -> print("{text.length()}")
+    Err(_) -> print("missing")
+  }
+
+  match listed().first() {
+    Some(text) -> print("{text.length()}")
+    None -> print("none")
+  }
+}

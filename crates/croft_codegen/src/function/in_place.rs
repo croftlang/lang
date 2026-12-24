@@ -92,6 +92,15 @@ impl<'g, 'a> Writer<'g, 'a> {
         let length = self.field_length(owner, name);
 
         self.growing_into(length, |writer| {
+            // What a native gives back is made in the field's own room.
+            if let (Some(value), Some(room)) = (value, kept.as_ref()) {
+                if writer.native_room(value, room).is_some() {
+                    let temp = writer.temp(room);
+                    writer.native_in(&temp, value, room);
+                    return temp;
+                }
+            }
+
             if let Some(Type::SizedBytes(capacity)) = kept {
                 let c = match value {
                     Some(value) => writer.eval(value, None).0,

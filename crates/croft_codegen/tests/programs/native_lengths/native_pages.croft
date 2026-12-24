@@ -1,0 +1,101 @@
+module native_pages
+
+import { Line, Missing, Note, Page } from pages
+
+@adapter(pages.held_text, native: "natives.c")
+fn held_text(): Option<String & Length(0, 120)> {
+  let text: String & Length(0, 120) = native long_text()
+
+  if native ended() {
+    None
+  }
+
+  Some(text)
+}
+
+@adapter(pages.held_bytes, native: "natives.c")
+fn held_bytes(): Option<Bytes & Length(0, 120)> {
+  let data: Bytes & Length(0, 120) = native long_bytes()
+
+  if native ended() {
+    None
+  }
+
+  Some(data)
+}
+
+@adapter(pages.set_text, native: "natives.c")
+fn set_text(): String & Length(0, 120) {
+  let mut text: String & Length(0, 120) = "none"
+
+  if !native ended() {
+    text = native long_text()
+  }
+
+  text
+}
+
+// Only as long as the `let`'s `Length`, as a result is.
+@adapter(pages.short_text, native: "natives.c")
+fn short_text(): String & Length(0, 10) {
+  let text: String & Length(0, 10) = native long_text()
+
+  if native ended() {
+    "none"
+  }
+
+  text
+}
+
+@adapter(pages.line, native: "natives.c")
+fn line(): Line {
+  Line(native long_text())
+}
+
+fn length_of(text: String & Length(0, 120)): Int {
+  text.length()
+}
+
+@adapter(pages.passed, native: "natives.c")
+fn passed(): Int {
+  length_of(native long_text())
+}
+
+fn count_of(data: Bytes & Length(0, 120)): Int {
+  data.length()
+}
+
+@adapter(pages.passed_bytes, native: "natives.c")
+fn passed_bytes(): Int {
+  count_of(native long_bytes())
+}
+
+@adapter(pages.page, native: "natives.c")
+fn page(): Page {
+  Page { title: native long_text(), data: native long_bytes() }
+}
+
+@adapter(pages.retitled, native: "natives.c")
+fn retitled(page: Page): Page {
+  { ..page, title: native long_text() }
+}
+
+@adapter(pages.note, native: "natives.c")
+fn note(): Note {
+  Note.Said(text: native long_text())
+}
+
+@adapter(pages.maybe, native: "natives.c")
+fn maybe(): Option<String & Length(0, 120)> {
+  Some(native long_text())
+}
+
+@adapter(pages.tried, native: "natives.c")
+fn tried(): Result<String & Length(0, 120), Missing> {
+  Ok(native long_text())
+}
+
+@adapter(pages.listed, native: "natives.c")
+fn listed(): List<String & Length(0, 120)> & Length(0, 2) {
+  [native long_text()]
+}

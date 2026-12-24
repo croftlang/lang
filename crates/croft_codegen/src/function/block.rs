@@ -121,7 +121,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                     // One whose `Length` names the parameter the function's
                     // own result `Length` names is kept in the result's room.
                     let room = self.result_room(constraints, &ty);
-                    let ty = room.clone().unwrap_or(ty);
+
+                    // A string or `Bytes` a native gives back has no size of
+                    // its own, so it's kept in the room its `Length` gives it.
+                    let native_room = (room.is_none())
+                        .then(|| self.native_let_room(value, constraints, &ty))
+                        .flatten();
+
+                    let ty = room.clone().or(native_room.clone()).unwrap_or(ty);
 
                     // Its constraints' arguments are worked out once, here,
                     // and each later check reads them as they were.
@@ -318,7 +325,7 @@ impl<'g, 'a> Writer<'g, 'a> {
                             self.value_into(&place, value, &ty);
                             self.kept_value = Some(place.clone());
                             (place, ty.clone())
-                        } else if written.is_some() || room.is_some() {
+                        } else if written.is_some() || room.is_some() || native_room.is_some() {
                             (self.value(value, &ty), ty.clone())
                         } else {
                             let (c, bounded) = self.eval(value, Some(&ty));
