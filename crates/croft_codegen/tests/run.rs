@@ -8978,8 +8978,9 @@ fn calls_plain_c_for_each_kind_of_value() {
         // A literal string is passed as it's written.
         "    t_13 = shelf_title_length(\"Sam and the Scientists\");\n",
         "    shelf_bigger(&t_37, &t_38);\n",
-        // A string is copied with room for its port's `Length` and a NUL.
-        "void native_shelf_greet(croft_string_view p_name, croft_int *out)\n{\n    char s[9];\n",
+        // A literal handed whole to C is passed as it's written, where the
+        // port is called, with no copy.
+        "    t_9 = shelf_greet(\"Sam\");\n",
         // A string result is copied up to the result's `Length`.
         "    s = shelf_name();\n    n = s == 0 ? 0 : strlen(s);\n    if (n > sizeof ((*out).text)) {\n",
         // `Bytes` are written straight into the result, with as much room
@@ -9434,8 +9435,7 @@ fn keeps_croft_names_clear_of_the_natives() {
     for line in [
         "    screen_clear(255);\n",
         "    screen_clear(7);\n",
-        "    screen_setup(s);\n",
-        "void croft_own_screen_setup(croft_string_view p_name, croft_unit *out)\n{\n",
+        "    screen_setup(\"Sam\");\n",
         "void croft_own_screen_frames(croft_int *out)\n{\n",
         "croft_int croft_own_screen_count = 0;\n",
     ] {
