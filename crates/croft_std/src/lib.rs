@@ -23,6 +23,11 @@ pub struct Adapter {
     /// The file it's written to beside the program's C, such as `croft_files.c`.
     pub file: &'static str,
     pub c: &'static str,
+    /// The header written beside it, which declares its natives, and
+    /// which program.c includes.
+    pub header: &'static str,
+    /// What the header holds.
+    pub h: &'static str,
     /// The C libraries a program that uses it is linked with, such as `curl`.
     pub libraries: &'static [&'static str],
     /// Whether its C keeps state that its adapters share, such as the files
@@ -94,6 +99,8 @@ pub const CONTEXTS: [Context; 12] = [
         adapters: &[Adapter {
             name: "std.stdio_files",
             file: "croft_files.c",
+            header: "croft_files.h",
+            h: include_str!("../std/files/stdio_files.h"),
             c: include_str!("../std/files/stdio_files.c"),
             libraries: &[],
             keeps_state: true,
@@ -110,6 +117,8 @@ pub const CONTEXTS: [Context; 12] = [
         adapters: &[Adapter {
             name: "std.curl_http",
             file: "croft_http.c",
+            header: "croft_http.h",
+            h: include_str!("../std/http/curl_http.h"),
             c: include_str!("../std/http/curl_http.c"),
             libraries: &["curl"],
             keeps_state: false,
@@ -121,6 +130,8 @@ pub const CONTEXTS: [Context; 12] = [
         adapters: &[Adapter {
             name: "std.socket_server",
             file: "croft_server.c",
+            header: "croft_server.h",
+            h: include_str!("../std/http/socket_server.h"),
             c: include_str!("../std/http/socket_server.c"),
             libraries: &[],
             keeps_state: true,
@@ -147,6 +158,8 @@ pub const CONTEXTS: [Context; 12] = [
         adapters: &[Adapter {
             name: "std.seeded_random",
             file: "croft_random.c",
+            header: "croft_random.h",
+            h: include_str!("../std/random/random.h"),
             c: concat!(
                 include_str!("../std/random/seeded_random.c"),
                 "\n",
@@ -162,6 +175,8 @@ pub const CONTEXTS: [Context; 12] = [
         adapters: &[Adapter {
             name: "std.system_random",
             file: "croft_system_random.c",
+            header: "croft_random.h",
+            h: include_str!("../std/random/random.h"),
             c: concat!(
                 include_str!("../std/random/system_random.c"),
                 "\n",
@@ -182,6 +197,8 @@ pub const CONTEXTS: [Context; 12] = [
         adapters: &[Adapter {
             name: "std.system_clock",
             file: "croft_time.c",
+            header: "croft_time.h",
+            h: include_str!("../std/time/system_clock.h"),
             c: include_str!("../std/time/system_clock.c"),
             libraries: &[],
             keeps_state: false,
@@ -212,17 +229,31 @@ pub fn libraries_for(file: &str) -> &'static [&'static str] {
 mod tests {
     use super::*;
 
-    /// Each native function `source` calls, by name.
+    /// Each native function `source` calls, by name: each `native` that
+    /// starts a call in its code, not one in a comment.
     fn natives(source: &str) -> Vec<&str> {
-        source
-            .split("native ")
-            .skip(1)
+        let code = source
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"));
+
+        code.flat_map(|line| line.split("native ").skip(1))
             .map(|rest| rest.split('(').next().unwrap_or_default().trim())
             .collect()
     }
 
+    /// Whether `text`, C, holds `name` followed by `(`, after a space or
+    /// a `*`, as a declaration or definition of a function does.
+    fn names_function(text: &str, name: &str) -> bool {
+        let called = format!("{name}(");
+
+        text.match_indices(&called)
+            .any(|(at, _)| text[..at].ends_with(' ') || text[..at].ends_with('*'))
+    }
+
+    /// Each native a standard adapter calls is declared in the header
+    /// written beside its C, and defined in that C, as a plain C function.
     #[test]
-    fn defines_every_native_function_an_adapter_calls() {
+    fn declares_and_defines_every_native_function_an_adapter_calls() {
         for context in &CONTEXTS {
             for adapter in context.adapters {
                 let called = natives(context.source);
@@ -234,10 +265,23 @@ mod tests {
 
                 for name in called {
                     assert!(
-                        adapter.c.contains(&format!("\nvoid {name}(")),
-                        "{}'s C in {} has no `void {name}(`",
+                        names_function(adapter.h, name),
+                        "{}'s header {} doesn't declare `{name}`",
+                        adapter.name,
+                        adapter.header
+                    );
+                    assert!(
+                        adapter.c.contains(&format!("{name}(")) && names_function(adapter.c, name),
+                        "{}'s C in {} doesn't define `{name}`",
                         adapter.name,
                         adapter.file
+                    );
+                    assert!(
+                        !adapter.h.contains("croft_unit *")
+                            && !adapter.h.contains("croft_string_view"),
+                        "{}'s header {} declares a native the way they were written before",
+                        adapter.name,
+                        adapter.header
                     );
                 }
             }

@@ -1,0 +1,107 @@
+// Ports filled by plain C, one for each kind of value a native takes or
+// gives back: nothing, a flag, a whole number, a plain enum, a string, `Bytes`
+// and a record. The starting values aren't the first or zero, so C that
+// leaves a value as it was is seen.
+module shelf
+
+import { print } from std.console
+import { to_bytes } from std.text
+
+@export
+enum Light { Off, Red, Amber, Green }
+
+@export
+struct Box {
+  wide: Int
+  high: Int
+}
+
+@export
+error Empty
+
+@export
+@port
+fn reset()
+
+@export
+@port
+fn ready(): Bool
+
+@export
+@port
+fn scaled(count: Int & Range(0, 100)): Int
+
+@export
+@port
+fn next_light(light: Light): Light
+
+@export
+@port
+fn greet(name: String & Length(0, 8)): Int
+
+@export
+@port
+fn title_length(): Int
+
+@export
+@port
+fn name(): String & Length(0, 16)
+
+@export
+@port
+fn short_name(): String & Length(0, 4)
+
+@export
+@port
+fn no_name(): String & Length(0, 8)
+
+@export
+@port
+fn sum(data: Bytes): Int
+
+@export
+@port
+fn filled(most: Int & Range(1, 8)): Result<Bytes, Empty> & Length(0, most)
+
+@export
+@port
+fn area(box: Box): Int
+
+@export
+@port
+fn bigger(box: Box): Box
+
+@export
+fn run() {
+  reset()
+
+  if ready() {
+    print("ready")
+  }
+
+  print("{scaled(7)}")
+
+  if next_light(Light.Amber) == Light.Green {
+    print("green")
+  }
+
+  print("{greet("Sam")}")
+  print("{title_length()}")
+  print(name())
+  print(short_name())
+  print("[{no_name()}]")
+  print("{sum("abc".to_bytes())}")
+
+  match filled(5) {
+    Ok(data) -> print("{data.length()} {sum(data)}")
+    Err(_) -> print("empty")
+  }
+
+  match filled(1) {
+    Ok(data) -> print("{data.length()}")
+    Err(_) -> print("empty")
+  }
+
+  let box = bigger(Box { wide: 3, high: 4 })
+  print("{area(box)} {box.wide}")
+}

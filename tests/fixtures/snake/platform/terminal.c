@@ -2,6 +2,7 @@
    output and keys read a line at a time from standard input. */
 #include <stdio.h>
 #include "program.h"
+#include "terminal.h"
 
 #define TEXT_COLUMNS 40
 #define TEXT_ROWS 24
@@ -10,39 +11,35 @@ static char cells[TEXT_ROWS][TEXT_COLUMNS];
 static int used_columns = 0;
 static int used_rows = 0;
 
-void text_clear(croft_unit *out)
+void text_clear(void)
 {
-    (void) out;
     used_columns = 0;
     used_rows = 0;
 }
 
-void text_tile(text_tile_column column, text_tile_row row, snake_Tile tile, croft_unit *out)
+void text_tile(int column, int row, int tile)
 {
     static const char shown[] = ".o@*";
 
-    (void) out;
     cells[row][column] = shown[tile];
     if (column + 1 > used_columns) {
-        used_columns = (int) column + 1;
+        used_columns = column + 1;
     }
     if (row + 1 > used_rows) {
-        used_rows = (int) row + 1;
+        used_rows = row + 1;
     }
 }
 
-void text_score(text_score_points points, croft_unit *out)
+void text_score(int points)
 {
-    (void) out;
-    printf("Score %ld\n", (long) points);
+    printf("Score %d\n", points);
 }
 
-void text_show(croft_unit *out)
+void text_show(void)
 {
     int row;
     int column;
 
-    (void) out;
     for (row = 0; row < used_rows; row++) {
         for (column = 0; column < used_columns; column++) {
             putchar(cells[row][column]);
@@ -52,14 +49,12 @@ void text_show(croft_unit *out)
     putchar('\n');
 }
 
-void text_over(croft_string_view message, text_over_points points, croft_unit *out)
+void text_over(const char *message, int points)
 {
-    (void) out;
-    fwrite(message.text, 1, (size_t) message.length, stdout);
-    printf(". Final score %ld\n", (long) points);
+    printf("%s. Final score %d\n", message, points);
 }
 
-void keyboard_key(snake_Key *out)
+int keyboard_key(void)
 {
     int c = getchar();
     int rest = c;
@@ -68,11 +63,11 @@ void keyboard_key(snake_Key *out)
         rest = getchar();
     }
     switch (c) {
-    case 'w': *out = snake_Key_Up; break;
-    case 's': *out = snake_Key_Down; break;
-    case 'a': *out = snake_Key_Left; break;
-    case 'd': *out = snake_Key_Right; break;
-    case 'q': case EOF: *out = snake_Key_Quit; break;
-    default: *out = snake_Key_Nothing; break;
+    case 'w': return snake_Key_Up;
+    case 's': return snake_Key_Down;
+    case 'a': return snake_Key_Left;
+    case 'd': return snake_Key_Right;
+    case 'q': case EOF: return snake_Key_Quit;
+    default: return snake_Key_Nothing;
     }
 }

@@ -235,6 +235,7 @@ fn a_program_using_curl_http_must_link_libcurl() {
     assert_eq!(response["ok"], true, "{response}");
     assert_eq!(response["links"], json!(["-lcurl"]));
     assert!(file_names(&response).contains(&"croft_http.c"));
+    assert!(file_names(&response).contains(&"croft_http.h"));
 }
 
 #[test]

@@ -254,6 +254,56 @@ impl Writer<'_, '_> {
 
     /// Whether a `let` of `ty` can be kept in the function's result: they
     /// have the same C type.
+    /// Where a `let` named `name`, of type `ty`, in the function's body is
+    /// made when it's given back only as the value of the function's
+    /// `Result` or `Option`, in its C type,
+    /// as `Ok(data)`, in every statement after it: the result's own value,
+    /// so it's never copied there. Anything else that reads it needs it in
+    /// a place of its own.
+    ///
+    /// Only an adapter's `let`s are: a call to a port operation is never
+    /// given a result one of its arguments reads from, so writing the result
+    /// before the rest of its body runs reads nothing it wrote.
+    pub(super) fn kept_in_result(
+        &self,
+        is_body: bool,
+        name: &str,
+        ty: &Type,
+        rest: &[Statement],
+    ) -> Option<String> {
+        let value = match &self.returns {
+            Returns::Value(Type::Result(value, _) | Type::Option(value)) => value,
+            _ => return None,
+        };
+
+        if !is_body || self.adapter.is_none() || self.gen.c_type(value) != self.gen.c_type(ty) {
+            return None;
+        }
+
+        let (mut read, mut given_back) = (0, 0);
+
+        for value in usage::statement_values(rest) {
+            usage::any_expr(value, &mut |expr| {
+                match &expr.kind {
+                    ExprKind::Name(named) if named == name => read += 1,
+                    ExprKind::Call(callee, arguments) => {
+                        let wrapped = matches!(&callee.kind, ExprKind::Name(c) if c == "Ok" || c == "Some")
+                            && matches!(arguments.as_slice(), [argument] if matches!(&argument.value.kind, ExprKind::Name(n) if n == name));
+
+                        if wrapped {
+                            given_back += 1;
+                        }
+                    }
+                    _ => {}
+                }
+
+                false
+            });
+        }
+
+        (read > 0 && read == given_back).then(|| "(*out).value".to_string())
+    }
+
     pub(super) fn fits_result(&self, ty: &Type) -> bool {
         let Returns::Value(result) = &self.returns else {
             return false;

@@ -1,22 +1,20 @@
-/* The natives the lamp adapter calls. A plain enum comes as its number,
-   and program.h names each one. */
-#include "program.h"
+/* The natives the lamp adapter calls. */
+#include "natives.h"
 
-static signals_Light shown = signals_Light_Off;
+static int shown = signals_Light_Off;
 
-void lamp_show(signals_Light light, const signals_Flash *flash, croft_int *out)
+long lamp_show(int light, const signals_Flash *flash)
 {
     shown = light;
 
     if (flash->tag == signals_Flash_Blinking) {
-        *out = light * 10 + flash->as.Blinking.times;
-        return;
+        return light * 10L + flash->as.Blinking.times;
     }
 
-    *out = light * 10;
+    return light * 10L;
 }
 
-void lamp_last(signals_Light *out)
+int lamp_last(void)
 {
-    *out = shown;
+    return shown;
 }

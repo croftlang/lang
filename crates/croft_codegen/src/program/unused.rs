@@ -329,4 +329,17 @@ mod tests {
             "void used(int a, int b);\nstatic int kept(void);\n"
         );
     }
+
+    /// A call to a native is marked until the C is finished, so a function
+    /// of Croft's own that has the native's name, such as an adapter
+    /// written where it's called, isn't kept by that call.
+    #[test]
+    fn keeps_no_function_for_a_native_of_its_name() {
+        let source = "void screen_clear(croft_int p_color, croft_unit *out)\n{\n    croft_native__screen_clear(p_color);\n}\n\nint main(int argc, char **argv)\n{\n    croft_native__screen_clear(255);\n    return 0;\n}\n";
+
+        let (kept, left_out) = without_unused(source, &[]);
+
+        assert!(!kept.contains("void screen_clear("), "{kept}");
+        assert_eq!(left_out, HashSet::from(["screen_clear".to_string()]));
+    }
 }

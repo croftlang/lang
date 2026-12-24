@@ -5,10 +5,10 @@
 //! builds nothing there, so a desktop build can link SDL while a Spectrum
 //! build of the same program never sees it.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use croft_analysis::manifest::{ERRORS_FILE, GENERATED_FILES};
+use croft_analysis::native::{copy_name, file_name};
 use croft_analysis::{NativeFile, Program, TargetConfig};
 
 use crate::project::Project;
@@ -36,7 +36,6 @@ pub fn adapter_c(
 ) -> Result<AdapterC, String> {
     let target_c = program.target_c(&target.name.name);
     let mut needed = AdapterC::default();
-    let mut folders: Vec<(PathBuf, Option<String>)> = Vec::new();
 
     for file in &target_c.native {
         let Some((source, package)) = on_disk(project, file) else {
@@ -45,22 +44,13 @@ pub fn adapter_c(
 
         let copy_as = copy_name(package.as_deref(), file_name(&source));
         add_native(&mut needed, source.clone(), copy_as, &target.name.name)?;
-
-        // Each header in the file's folder is copied beside it, once.
-        if let Some(folder) = source.parent() {
-            let key = (folder.to_path_buf(), package.clone());
-
-            if !folders.contains(&key) {
-                folders.push(key);
-            }
-        }
     }
 
-    for (folder, package) in folders {
-        for header in headers_in(&folder)? {
-            let copy_as = copy_name(package.as_deref(), file_name(&header));
-            add_native(&mut needed, header, copy_as, &target.name.name)?;
-        }
+    // Each header in the folder of each file is copied beside it, once,
+    // under the name program.c includes it by.
+    for header in program.target_headers(&target.name.name) {
+        let copy_as = header.copy_name(program);
+        add_native(&mut needed, header.path, copy_as, &target.name.name)?;
     }
 
     needed.libraries = target_c.libraries;
@@ -79,33 +69,6 @@ fn on_disk(project: &Project, file: &NativeFile) -> Option<(PathBuf, Option<Stri
         }
         None => Some((project.folder.join(&file.path), None)),
     }
-}
-
-/// The name a file is copied to: its own for the program's, and with the
-/// package's name in front for a package's, unless it starts with it
-/// already.
-fn copy_name(package: Option<&str>, name: &str) -> String {
-    match package {
-        Some(package) if !name.starts_with(&format!("{package}_")) => {
-            format!("{package}_{name}")
-        }
-        _ => name.to_string(),
-    }
-}
-
-/// Every `.h` file in `folder`, sorted.
-fn headers_in(folder: &Path) -> Result<Vec<PathBuf>, String> {
-    let entries = fs::read_dir(folder)
-        .map_err(|error| format!("can't read `{}`: {error}", folder.display()))?;
-
-    let mut headers: Vec<PathBuf> = (entries.filter_map(Result::ok))
-        .map(|entry| entry.path())
-        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == "h"))
-        .collect();
-
-    headers.sort();
-
-    Ok(headers)
 }
 
 /// Adds a native file to copy as `copy_as`, unless the same file is there
@@ -145,33 +108,10 @@ fn add_native(
 fn croft_file(name: &str) -> Option<&'static str> {
     let adapters = (croft_std::CONTEXTS.iter())
         .flat_map(|context| context.adapters)
-        .map(|adapter| adapter.file);
+        .flat_map(|adapter| [adapter.file, adapter.header]);
 
     (GENERATED_FILES.into_iter())
         .chain([ERRORS_FILE])
         .chain(adapters)
         .find(|file| file.eq_ignore_ascii_case(name))
-}
-
-/// The last part of a file's path.
-fn file_name(path: &Path) -> &str {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default()
-}
-
-/// Tests for the names native files are copied to.
-#[cfg(test)]
-mod tests {
-    use super::copy_name;
-
-    #[test]
-    fn copies_a_packages_files_with_its_name_in_front() {
-        assert_eq!(copy_name(None, "desktop.c"), "desktop.c");
-        assert_eq!(copy_name(Some("greetings"), "greet.c"), "greetings_greet.c");
-        assert_eq!(
-            copy_name(Some("greetings"), "greetings_offset.h"),
-            "greetings_offset.h"
-        );
-    }
 }

@@ -373,9 +373,13 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// Copies `source` into `target`, two places of `ty` with the same C
     /// type: a large value only as far as it's in use.
     pub fn copy_whole(&mut self, target: &str, source: &str, ty: &Type) {
-        if target != source {
-            self.note_copy(source, ty, ty);
+        // A value already where it's wanted, such as a `let` kept in the
+        // result it's given back in, isn't copied over itself.
+        if target == source {
+            return;
         }
+
+        self.note_copy(source, ty, ty);
 
         let copy = self.gen.copy_statement(target, source, ty);
         self.line(copy);

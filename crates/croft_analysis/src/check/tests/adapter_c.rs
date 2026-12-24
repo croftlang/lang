@@ -37,7 +37,16 @@ const TWO_TARGETS: &str = "[package]\nname = \"sam\"\n\n\
 [target.desktop]\nmain = \"engine.main\"\n\n[target.desktop.adapters]\nengine.screen_clear = \"desktop_screen.clear\"\n\n\
 [target.spectrum]\nmain = \"engine.main\"\n\n[target.spectrum.adapters]\nengine.screen_clear = \"spectrum_screen.clear\"\n";
 
-/// A fresh project folder holding `files`, each a path and its text.
+/// What each header in a test's folder holds: the natives the tests call.
+const HEADER: &str = "void desktop_screen_clear(long color);
+void spectrum_screen_clear(long color);
+void desktop_clear(void);
+void desktop_present(void);
+long read_rate(void);
+";
+
+/// A fresh project folder holding `files`: each `.c` file plain C, and each
+/// `.h` file declaring the natives the tests call.
 fn folder(name: &str, files: &[&str]) -> PathBuf {
     let folder = std::env::temp_dir().join(format!(
         "croft_analysis_adapter_c_{name}_{}",
@@ -49,7 +58,13 @@ fn folder(name: &str, files: &[&str]) -> PathBuf {
     for file in files {
         let path = folder.join(file);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, "/* C */\n").unwrap();
+        // A header declares every native these tests call.
+        let text = match file.ends_with(".h") {
+            true => HEADER,
+            false => "/* C */\n",
+        };
+
+        fs::write(path, text).unwrap();
     }
 
     folder
@@ -137,7 +152,9 @@ fn builds_the_c_of_the_adapters_a_target_takes() {
         &[
             "src/platform/rendering/desktop.c",
             "src/platform/rendering/desktop_croft.c",
+            "src/platform/rendering/renderer.h",
             "src/platform/spectrum.c",
+            "src/platform/spectrum.h",
         ],
     );
 
@@ -165,7 +182,7 @@ fn builds_the_c_of_the_adapters_a_target_takes() {
 /// A file several adapters name is built once, and so is a library.
 #[test]
 fn builds_a_file_several_adapters_name_once() {
-    let root = folder("once", &["platform/desktop.c"]);
+    let root = folder("once", &["platform/desktop.c", "platform/desktop.h"]);
 
     let screen = "module engine
 \n@export\n@port\nfn clear()\n\n@export\n@port\nfn present()
@@ -299,7 +316,7 @@ fn reports_a_library_written_as_the_linkers_option() {
 /// adapter.
 #[test]
 fn reads_a_package_adapters_c_from_the_package() {
-    let root = folder("package", &["money/c/rates.c"]);
+    let root = folder("package", &["money/c/rates.c", "money/c/rates.h"]);
 
     let rates = "module rates\n\n@export\n@port\nfn rate(): Int\n";
     let native = "module native_rates\n\n@adapter(rates.rate, native: \"../c/rates.c\", libraries: \"m\")\nfn rate(): Int { native read_rate() }\n";
@@ -456,5 +473,174 @@ fn reports_an_adapter_table_of_machines_only() {
     assert_eq!(
         errors,
         ["croft.toml doesn't take `[adapter.desktop_screen.mac]` any more: C for one machine goes on an adapter of its own, such as one in a module `desktop_screen_mac` that names `native: [\"../../platform/mac.c\"]`, and the adapters table of the machine's target takes that adapter."]
+    );
+}
+
+/// A port module and an adapter module calling `body` from `screen.c`,
+/// checked in a folder holding `screen.c` and, when there's one, a
+/// `screen.h` holding `header`.
+fn screen_natives(name: &str, header: Option<&str>, body: &str) -> Vec<String> {
+    screen_natives_giving(name, header, body, "Result<Int, Missing>")
+}
+
+/// `screen_natives`, with the port `score` and its adapter giving back
+/// `result`.
+fn screen_natives_giving(
+    name: &str,
+    header: Option<&str>,
+    body: &str,
+    result: &str,
+) -> Vec<String> {
+    let root = folder(name, &["platform/screen.c"]);
+
+    if let Some(header) = header {
+        fs::write(root.join("platform/screen.h"), header).unwrap();
+    }
+
+    let game = format!(
+        "module game\n\n@export\nerror Missing\n\n@export\n@port\nfn wide(a: Int, b: Int)\n\n\
+         @export\n@port\nfn title()\n\n@export\n@port\nfn score(): {result}\n\n\
+         @io\nfn main() {{\n  wide(1, 2)\n  title()\n  let given = score()\n}}\n"
+    );
+
+    let adapters = format!(
+        "module spectrum\n\nimport {{ Missing }} from game\n\n\
+         @adapter(game.wide, native: \"../platform/screen.c\")\nfn wide(a: Int, b: Int) {{ native screen_wide(a, b) }}\n\n\
+         @adapter(game.title, native: \"../platform/screen.c\")\nfn title() {{ native screen_title(\"Sam\") }}\n\n\
+         @adapter(game.score, native: \"../platform/screen.c\")\nfn score(): {result} {{\n{body}\n}}\n"
+    );
+
+    let toml = "[package]\nname = \"game\"\n\n[target.zx]\nmain = \"game.main\"\n\n\
+                [target.zx.adapters]\ngame.\"*\" = \"spectrum.*\"\n";
+
+    let errors = check_at(
+        Some(&root),
+        &[
+            ("game/game.croft", &game),
+            ("game/spectrum.croft", &adapters),
+        ],
+        toml,
+    )
+    .err()
+    .unwrap_or_default();
+
+    fs::remove_dir_all(&root).ok();
+    errors
+}
+
+/// The header for `screen_natives` that declares every native plainly.
+const SCREEN_H: &str = "/* The screen. */\n#ifndef SCREEN_H\n#define SCREEN_H\n\
+                        void screen_wide(long a, long b);\nvoid screen_title(const char *title);\n\
+                        long screen_score(void);\n#endif\n";
+
+/// The adapter's body for `score` that makes its `Result` from a plain value.
+const SCORE: &str = "  let score: Int = native screen_score()\n  Ok(score)";
+
+/// Natives the header beside their C declares plainly are all right.
+#[test]
+fn takes_natives_a_header_declares() {
+    assert_eq!(
+        screen_natives("declared", Some(SCREEN_H), SCORE),
+        Vec::<String>::new()
+    );
+}
+
+/// A native no header declares is an error naming the headers Croft
+/// looked in, with a declaration to paste.
+#[test]
+fn reports_a_native_no_header_declares() {
+    let header = SCREEN_H.replace("void screen_wide(long a, long b);\n", "");
+
+    assert_eq!(
+        screen_natives("undeclared", Some(&header), SCORE),
+        ["no header declares `native screen_wide`: Croft looked in `screen.h`, beside the C files the adapter names. Declare it in a header beside its C file, such as `void screen_wide(long a, long b);`"]
+    );
+
+    let errors = screen_natives("no_header", None, SCORE);
+
+    assert_eq!(
+        errors[0],
+        "no header declares `native screen_wide`: there's no header beside the C files the adapter names, so add one, such as `screen.h` beside `screen.c`, with `void screen_wide(long a, long b);` in it"
+    );
+    assert_eq!(errors.len(), 3, "{errors:?}");
+}
+
+/// A header declaring a native the way they were written before Croft
+/// 0.20 is an error showing the plain declaration.
+#[test]
+fn reports_a_native_declared_the_old_way() {
+    let header = SCREEN_H.replace(
+        "void screen_title(const char *title);",
+        "void screen_title(croft_string_view title, croft_unit *out);",
+    );
+
+    assert_eq!(
+        screen_natives("old", Some(&header), SCORE),
+        ["`screen.h` declares `screen_title` the way natives were written before Croft 0.20: `void screen_title(croft_string_view title, croft_unit *out);`. A native now takes plain C values and gives back its result, so declare it as `void screen_title(const char *argument_1);` and change its C to match"]
+    );
+}
+
+/// A `Result` straight from `native` is an error saying the adapter's body
+/// makes it, and nothing more about its header.
+#[test]
+fn reports_a_result_from_a_native() {
+    assert_eq!(
+        screen_natives("result", Some(SCREEN_H), "  native screen_score()"),
+        ["`native screen_score` can't give back `Result<Int, Missing>`: C gives back a plain value, and the adapter's body makes the `Result` from it, such as `let value: Int = native screen_score()` followed by `Ok(value)`"]
+    );
+}
+
+/// A `Result<Unit, _>` straight from `native` is an error whose example
+/// keeps C's answer in a `let` and makes the `Result` from it, rather than
+/// calling C and giving back `Ok(Unit)` whatever it said.
+#[test]
+fn reports_a_unit_result_from_a_native_keeping_c_s_answer() {
+    assert_eq!(
+        screen_natives_giving("unit_result", Some(SCREEN_H), "  native screen_score()", "Result<Unit, Missing>"),
+        ["`native screen_score` can't give back `Result<Unit, Missing>`: C gives back a plain value, and the adapter's body makes the `Result` from it. Have C give back a number that says how it went, such as `let code: Int = native screen_score()`, then give back `Ok(Unit)` when `code` says it worked and `Err` with a `Missing` when it didn't"]
+    );
+}
+
+/// An `@extern` function's C name is the one C outside the program calls
+/// it by, so Croft can't rename it the way it renames its other C names.
+/// When a header beside an adapter's C declares that name too, as a native
+/// or as anything else, it's an error naming both.
+#[test]
+fn reports_an_extern_function_whose_c_name_a_header_declares() {
+    let root = folder("extern_clash", &["platform/screen.c"]);
+
+    let header = "#ifndef SCREEN_H\n#define SCREEN_H\nvoid screen_wide(long a, long b);\n\
+                  extern long game_ticks;\nvoid game_tick(void);\n#endif\n";
+
+    fs::write(root.join("platform/screen.h"), header).unwrap();
+
+    let game = "module game\n\n@export\n@port\nfn wide(a: Int, b: Int)\n\n\
+                @export, @extern, @io\nfn tick() {\n  wide(1, 2)\n}\n\n\
+                @export, @extern\nfn ticks(): Int {\n  3\n}\n\n\
+                @export, @extern\nfn tock(): Int {\n  4\n}\n\n\
+                @io\nfn main() {\n  tick()\n}\n";
+
+    let adapters = "module spectrum\n\n\
+                    @adapter(game.wide, native: \"../platform/screen.c\")\nfn wide(a: Int, b: Int) { native screen_wide(a, b) }\n";
+
+    let toml = "[package]\nname = \"game\"\n\n[target.zx]\nmain = \"game.main\"\n\n\
+                [target.zx.adapters]\ngame.\"*\" = \"spectrum.*\"\n";
+
+    let errors = check_at(
+        Some(&root),
+        &[("game/game.croft", game), ("game/spectrum.croft", adapters)],
+        toml,
+    )
+    .err()
+    .unwrap_or_default();
+
+    fs::remove_dir_all(&root).ok();
+
+    assert_eq!(
+        errors,
+        [
+            "`tick` is `@extern`, so C outside the program calls it by its C name, `game_tick`, and `screen.h` declares `game_tick` too. Croft can't give an `@extern` function another C name, so rename `tick` or the `game_tick` in `screen.h`",
+            "`ticks` is `@extern`, so C outside the program calls it by its C name, `game_ticks`, and `screen.h` declares `game_ticks` too. Croft can't give an `@extern` function another C name, so rename `ticks` or the `game_ticks` in `screen.h`",
+        ]
     );
 }

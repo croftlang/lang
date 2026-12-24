@@ -762,6 +762,7 @@ fn gives_natives_narrow_numbers_where_int_has_16_bits() {
     let z80 = generate_for_z80(&source, "test", "narrow_natives_z88dk");
 
     fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+    fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
 
     let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
 
@@ -789,6 +790,7 @@ fn names_natives_types_on_each_target_where_int_has_16_bits() {
         let z80 = generate_for_z80(&source, target, "native_target_ranges_z88dk");
 
         fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+        fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
 
         let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
 
@@ -811,10 +813,69 @@ fn gives_natives_plain_enums_where_int_has_16_bits() {
     let z80 = generate_for_z80(&source, "test", "native_enums_z88dk");
 
     fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+    fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
 
     let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
 
     assert_eq!(found, vec![(Some(0), "20\n33\ngreen".to_string())]);
+
+    fs::remove_dir_all(z80).ok();
+}
+
+/// Plain C natives for each kind of value build and run where `int` has
+/// 16 bits: numbers convert to the header's types, strings come as C
+/// strings, and `Bytes` and records by pointer.
+#[test]
+fn calls_plain_c_for_each_kind_of_value_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/plain_natives");
+    let z80 = generate_for_z80(&source, "test", "plain_natives_z88dk");
+
+    fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+    fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
+
+    let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
+
+    assert_eq!(
+        found,
+        vec![(
+            Some(0),
+            "ready\n7000\ngreen\n31\n22\nSam\nScie\n[]\n294\n5 15\nempty\n48 6".to_string()
+        )]
+    );
+
+    fs::remove_dir_all(z80).ok();
+}
+
+/// The module named like its natives builds and runs where `int` has 16
+/// bits, with Croft's own C names renamed clear of the natives' and of
+/// what screen.h declares.
+#[test]
+fn keeps_croft_names_clear_of_the_natives_where_int_has_16_bits() {
+    if !has_c_compiler() || !has_z88dk() {
+        eprintln!("skipping: no C compiler, or no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_names");
+    let z80 = generate_for_z80(&source, "test", "native_names_z88dk");
+
+    fs::copy(source.join("screen.c"), z80.join("screen.c")).expect("the natives");
+    fs::copy(source.join("screen.h"), z80.join("screen.h")).expect("the natives");
+
+    let found = run_on_z88dk_linking(&z80, "screen.c", &[""]);
+
+    assert_eq!(
+        found,
+        vec![(
+            Some(0),
+            "setup Sam\nclear 255\nclear 7\npolled\nframes 1 257 42 9\n1".to_string()
+        )]
+    );
 
     fs::remove_dir_all(z80).ok();
 }
@@ -833,6 +894,7 @@ fn defines_the_natives_the_program_calls_where_int_has_16_bits() {
     let z80 = generate_for_z80(&source, "test", "native_uses_z88dk");
 
     fs::copy(source.join("natives.c"), z80.join("natives.c")).expect("the natives");
+    fs::copy(source.join("natives.h"), z80.join("natives.h")).expect("the natives");
 
     let found = run_on_z88dk_linking(&z80, "natives.c", &[""]);
 

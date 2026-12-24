@@ -1,0 +1,8 @@
+[package]
+name = "native_variants"
+
+[target.test]
+main = "lamp.run"
+
+[target.test.adapters]
+lamp."*" = "native_lamp.*"

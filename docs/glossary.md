@@ -105,6 +105,9 @@ written on them rather than ones worked out from Croft's calls. C may pass it
 any number, so it takes each whole number as a `croft_int` and checks every
 argument itself. It goes on a function with a body and no type parameters,
 not on a `@port`, `@adapter` or `@task` function or a named signature.
+Since C calls it by that C name, a header beside an adapter's C that
+declares the same name is a `croft check` error saying to rename one of
+them (see [Native](#native)).
 
 `@extern` doesn't let other modules use the function: write `@export`
 above it too for that. When Croft calls it with arguments it has already
@@ -552,9 +555,10 @@ string its lambda can make, and a function gives back a string as long as
 the longest it can return. Each part of `split` or `lines`, and the result
 of `trim` or `slice`, borrows its characters from the string it comes from
 rather than copying them, unless that string can change before the function
-returns. A port the runtime or native C fills, such as `std.console`'s
-`print` or `std.files`'s `write`, takes a string or `Bytes` of any length,
-and so does a constraint: it reads the value it checks where it is, at
+returns. A port the runtime fills, such as `std.console`'s `print`, takes a
+string or `Bytes` of any length. So does one whose adapter only hands it to
+native C with its length, as `std.files`'s `write` does, and so does a
+constraint: it reads the value it checks where it is, at
 whatever length that value has, and a `Length` on its own parameter is
 checked like any other. A string too long for where it goes stops the
 program and says which field it was.
@@ -569,6 +573,34 @@ are kept the same way too: a literal holds as many items as it has,
 `+` as many as both, `split` one more than its string has characters,
 `lines` as many, `keys` and `values` as many as the map holds, and a set's
 `items` as many as it holds.
+
+A port's result can take its `Length` from one of its parameters, as
+`std.files`'s `read(path: String, most: Int & Range(1, 65535)): Result<Bytes,
+FileError> & Length(0, most)` does. It's kept in as much room as the most
+any call asks for, so each call gives that parameter a number or a constant
+the compiler can work out. A `let` in an adapter for that port can name the
+same parameter in its `Length`, and it then gets as much room as the
+result. That's how the bytes C reads wait while the adapter asks C how the
+read went, before it gives back `Ok(data)` or an `Err`. C is given no more
+room for them than `most`, so they can't be longer than their `Length`:
+
+```croft
+@adapter(std.files.read)
+fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most) {
+  let data: Bytes & Length(0, most) = native croft_files_read(path.to_bytes(), path.length())
+  let code: Int = native croft_files_failure()
+  match code {
+    0 -> Ok(data)
+    _ -> Err(failure(code))
+  }
+}
+```
+
+A `let` like `data`, given back only as the result's value, is made in the
+result itself, so its bytes are never copied. A `let` whose `Length` names
+any other parameter, or a value only known while the program runs, is a
+`croft check` error, since its room must be known when the program is
+compiled.
 
 A `let mut` is as long as the longest value it's ever given. Sometimes
 nothing says how long that is, as for a string that a `loop` adds to on
@@ -1237,7 +1269,8 @@ fn over(message: String & Length(0, 40), points: Int & Range(0, 999))
 
 A port's result is made by the adapter on the other side, out of the
 compiler's sight, so a result that holds a string, `Bytes`, list, map or set
-says its `Length`. So does each item inside a parameter, such as the
+says its `Length`. A string C gives back is copied into that much room and
+cut there. So does each item inside a parameter, such as the
 strings in `names: List<String & Length(0, 8)>`, since the adapter may keep
 them. A list a port gives back keeps the room its own `Length` gives, and
 doesn't make any other list larger.
@@ -1311,7 +1344,29 @@ adapter's C calls goes in the same list. A target builds the C of the
 adapters it takes, each file once however many adapters name it, and links
 their libraries once each, so a Spectrum target never sees a desktop's SDL
 files. Every `.h` in the folder of a C file it builds is copied beside it,
-so headers need no line.
+so headers need no line, and `program.c` includes each one that declares a
+native the program calls. So a desktop header that includes `<SDL.h>` can
+sit beside a Spectrum's C without stopping the Spectrum's build. A header
+beside the C declares the natives the adapter calls (see Native).
+
+An adapter's body calls C with plain values and makes the port's result
+from what C gives back. C can't give back a `Result` or an `Option`, so an
+adapter that fills one asks C how it went and makes it in Croft:
+
+```croft
+@adapter(std.files.open)
+fn open(path: String): Result<File, FileError> {
+  let id: Int = native croft_files_open(path.to_bytes(), path.length())
+  if id < 0 {
+    Err(failure(native croft_files_failure()))
+  }
+  Ok(File { id: id })
+}
+```
+
+An adapter whose body is one `native` call, passing numbers, flags, enums,
+records and literal strings and giving back no string or `Bytes`, is
+written in C where its port is called, so it costs no function of its own.
 
 An adapter counts as `@io` without writing it, and keeps anything it needs
 between calls in [module state](#module-state). Each target says which
@@ -1351,23 +1406,81 @@ the program starts: `let mut numbers: List<Int> & Length(0, 8) = [3, 4,
 0, 0, 8, 5]`.
 
 ### Native
-Calls a C function: `native text_tile(column, row, tile)`. Only allowed
-inside `@adapter` functions, so every call to C goes through a port. Its
-prototype in `program.h` is written from
-the calls: a whole number whose own `Range` fits 8 or 16 bits is passed as
-the `croft_ranged_*` type that holds it, and any other as a `croft_int`.
-Since a `Range` can read a constant a target sets, `program.h` also gives
-each whole number a type name made of the native's name and the
-argument's, such as `text_tile_column`, and native C declares the
-parameter with that name, so the same C builds for every target. A
-plain enum is passed as its variant's number, 0 for the first, in the enum's
-own C type, and `program.h` has a `#define` naming each number.
-`program.h` declares every native the adapters call, and also defines
-`CROFT_USES_` and the native's name, such as `CROFT_USES_text_tile`, for
-each one the program still calls once unused functions are left out. Native
-C can wrap a native in `#ifdef` with it, so programs that never call it
-don't carry its code. The C that defines a native is in a file the adapter
-names with `native:`, which a target builds when it takes that adapter.
+Calls a C function by its own name: `native text_tile(column, row, tile)`.
+Only allowed inside `@adapter` functions, so every call to C goes through a
+port. The C function is plain C, declared in a header beside the C file the
+adapter names, which Croft copies beside the program and `program.c`
+includes after `program.h` when it declares a native the program calls. Snake's `terminal.h` declares the natives its
+adapters call:
+
+```c
+void text_tile(int column, int row, int tile);
+void text_over(const char *message, int points);
+int keyboard_key(void);
+```
+
+What C sees for each Croft type:
+
+| Croft type | A parameter in C | A result in C |
+|---|---|---|
+| `Unit` | (none) | `void` |
+| `Bool` | `int` | `int`, and any number but 0 is `true` |
+| `Int` | a whole number, in the header's type | a whole number |
+| `Float` | `double` | `double` |
+| plain enum | its variant's number, 0 for the first | its variant's number |
+| `String` | `const char *`, ended with a NUL | `const char *`, copied into the result |
+| `Bytes` | `const unsigned char *` | `unsigned char *out, long room` as the last two parameters, giving back how many it wrote |
+| a record, list, map or set | `const T *` to `program.h`'s type | `T *out` as the last parameter |
+
+C converts each number to the type its header gives the parameter, so one
+header serves every target, whatever `Range` a target's constants give a
+number. A plain enum's numbers each have a `#define` in `program.h`, such as
+`snake_Tile_Head`.
+
+A string literal is passed as it's written. Any other string is copied into
+room for its most length and a NUL, and the most length comes from a
+`Length` on the port's parameter, `message: String & Length(0, 40)`. A
+string whose most length the compiler can't tell is a `croft check` error
+saying where to write one. A Croft string can hold a NUL, which ends a C
+string early, so a native that must see every byte takes
+`path.to_bytes(), path.length()` instead, as `std.files`'s natives do. `Bytes`
+come as their first byte, and the adapter passes how many there are itself:
+`native shelf_sum(data, data.length())`. A string C gives back is copied up
+to the port result's `Length` and cut there, and a NULL pointer gives the
+empty string. C gives back `Bytes` by writing up to `room` of them at `out`.
+A record C writes at `out`, on its own or in a list, set or map, is checked
+against its fields' constraints once C has written it, as any value from
+outside the program is, so C that breaks a field's `Range` stops the
+program with that field's message.
+A plain enum C gives back, on its own or as a field of a record it writes,
+is checked to be one of the enum's variants, so C that gives back 9 for a
+`Light` of four variants stops the program with a message that names the
+adapter and the enum, such as ``light: `native lamp_light` gave back a
+number that isn't a `Light` ``.
+
+A native no header beside the adapter's C declares is a `croft check` error
+that names the headers Croft looked in and shows a declaration to paste. So
+is one declared the way natives were written before Croft 0.20, with
+`croft_unit *out` or `croft_string_view`, and the error shows the plain
+declaration. A `Result` or an `Option` straight from `native` is an error
+too, since C gives back a plain value and the adapter's body makes the
+`Result`.
+
+A native keeps its own name in C, so Croft's C names for the program keep
+clear of what the user's C declares. When one of them, such as the C name
+`screen_setup` of the adapter `setup` in module `screen`, is also a native
+the program calls or a name a header `program.c` includes declares (a
+function, variable, type, macro or enum constant), Croft gives its own
+another, `croft_own_screen_setup`. Only an [`@extern`](#extern) function
+keeps its C name whatever a header declares.
+
+`program.h` defines `CROFT_USES_` and the native's name, such as
+`CROFT_USES_text_tile`, for each one the program still calls once unused
+functions are left out. Native C can wrap a native in `#ifdef` with it, so
+programs that never call it don't carry its code. Native C includes
+`program.h` when it needs Croft's types, such as a record's struct. The C
+that defines a native is in a file the adapter names with `native:`, which a
+target builds when it takes that adapter.
 
 ### Source file
 A file of Croft code, ending in `.croft`, or in `.cro` on machines whose file

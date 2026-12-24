@@ -138,9 +138,16 @@ impl<'g, 'a> Writer<'g, 'a> {
                     return "0".to_string();
                 };
 
+                // `Err(e)` holds no value, so it's made straight in a result
+                // of any size that holds the same error.
+                let failing = into.map(|(_, wanted)| wanted).filter(|wanted| {
+                    name == "Err"
+                        && matches!(wanted, Type::Result(_, error) if unbounded(error) == unbounded(&inner))
+                });
+
                 // With no strings to bound, the value is made straight in place.
                 if unbounded(&inner) == self.gen.narrowest(&unbounded(&inner)) {
-                    let made = ty.clone();
+                    let made = failing.cloned().unwrap_or_else(|| ty.clone());
                     let temp = self.place_for(&made, into);
                     self.line(format!("{temp}.{flag} = {on};"));
                     self.value_into(&format!("{temp}.{field}"), &argument.value, &inner);
@@ -165,9 +172,14 @@ impl<'g, 'a> Writer<'g, 'a> {
                     Type::Result(_, error) if name == "Ok" => {
                         Type::result(given.clone(), (**error).clone())
                     }
-                    Type::Result(value, _) => {
-                        Type::result(self.gen.narrowest(value), given.clone())
-                    }
+                    Type::Result(value, _) => match failing {
+                        Some(Type::Result(wanted, error))
+                            if self.gen.c_type(error) == self.gen.c_type(&given) =>
+                        {
+                            Type::result((**wanted).clone(), given.clone())
+                        }
+                        _ => Type::result(self.gen.narrowest(value), given.clone()),
+                    },
                     _ => ty.clone(),
                 };
 

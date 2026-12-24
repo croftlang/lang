@@ -3,13 +3,14 @@
 
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
-use croft_syntax::ast::{ConstraintUse, ExprKind};
+use croft_syntax::ast::{ConstraintUse, Expr, ExprKind};
 
 use super::constraints::{CheckPlace, Checked};
 use super::proven_ranges::{assumed_ranges, Checking};
-use crate::function::usage::computes_with;
+use crate::function::usage::{any_expr, computes_with};
 use crate::function::{given_back, kept_result, Returns, Writer};
 use crate::names::{c_name, c_parameter};
+use crate::types::bounds::{is_bytes, is_string};
 use crate::types::width::{ranged_width, width_for};
 use crate::Generator;
 
@@ -67,6 +68,7 @@ impl<'a> Generator<'a> {
                 writer.label = adapter.name.clone();
                 writer.result_label = Some(label.clone());
                 writer.adapter = Some(format!("{}.{}", adapter.context, adapter.name));
+                writer.port = Some(format!("{}.{}", port.context, operation.name.name));
 
                 let names: Vec<String> = operation
                     .parameters
@@ -81,6 +83,15 @@ impl<'a> Generator<'a> {
                     .collect();
 
                 writer.bind_parameters(&renamed);
+                writer.result_length = Self::length_names(&operation.return_constraints)
+                    .filter(|named| renamed.iter().any(|(name, _)| name == named))
+                    .map(str::to_string);
+
+                for ((name, _), (_, _, constraints)) in renamed.iter().zip(&expected.parameters) {
+                    if let Some(most) = self.length_bound(&port.context, constraints) {
+                        writer.string_lengths.insert(c_parameter(name), most);
+                    }
+                }
 
                 let function = name.clone();
 
@@ -198,14 +209,27 @@ impl<'a> Generator<'a> {
                 if let Some(body) = &operation.body {
                     writer.result_kept =
                         kept_result(port, expected.result_constraints, expected.result_type);
-                    writer.result_check = self.result_check(
-                        &function,
-                        &place,
-                        &result,
-                        expected.result_constraints,
-                        expected.result_type,
-                    );
+                    // A native's string is cut at the room its result has, so
+                    // a `Length` from 0 needs no check.
+                    let cut = self.is_native_operation(adapter, &operation.name.name)
+                        && is_string(&result)
+                        && self.only_most_length(&port.context, expected.result_constraints);
+
+                    writer.result_check = match cut {
+                        true => None,
+                        false => self.result_check(
+                            &function,
+                            &place,
+                            &result,
+                            expected.result_constraints,
+                            expected.result_type,
+                        ),
+                    };
                     writer.result_what = format!("{}: the result", place.label);
+
+                    // Its body's `let`s may be made straight in its result,
+                    // as a function's are.
+                    writer.body_block = matches!(body.kind, ExprKind::Block(_));
 
                     let length =
                         writer.result_length(&port.context, expected.result_constraints, &result);
@@ -220,6 +244,21 @@ impl<'a> Generator<'a> {
         }
 
         out
+    }
+
+    /// The name of each parameter of `adapter`'s `operation`, as the
+    /// adapter names them in Croft.
+    pub fn adapter_parameter_names(&self, adapter: &Resolved, operation: &str) -> Vec<String> {
+        let context = &self.program.contexts[&adapter.context];
+
+        let decl = (context.adapters.iter()).find(|a| a.name.name == adapter.name);
+        let operation =
+            decl.and_then(|decl| (decl.operations.iter()).find(|op| op.name.name == operation));
+
+        (operation.into_iter())
+            .flat_map(|operation| operation.parameters.iter().flatten())
+            .map(|parameter| parameter.name.name.clone())
+            .collect()
     }
 
     /// The C name of each parameter of `adapter`'s `operation`, as the
@@ -237,22 +276,154 @@ impl<'a> Generator<'a> {
             .collect()
     }
 
+    /// Whether `constraints` are just a `Length` from 0, `Length(0, 16)`,
+    /// which only says how many characters there can be at most.
+    fn only_most_length(&self, context: &str, constraints: &[ConstraintUse]) -> bool {
+        let [length] = constraints else {
+            return false;
+        };
+
+        let low = (length.arguments.len() == 2).then(|| &length.arguments[0]);
+        let low = low.and_then(|low| {
+            crate::types::constant::evaluate(self.program, &self.model, context, low)
+        });
+
+        !length.each && length.name.text() == "Length" && low == Some(0)
+    }
+
+    /// The body of `adapter`'s `operation`, when it has one.
+    fn operation_body(&self, adapter: &Resolved, operation: &str) -> Option<&'a Expr> {
+        let context = self.program.contexts.get(&adapter.context)?;
+
+        let decl = (context.adapters.iter()).find(|a| a.name.name == adapter.name)?;
+        let operation = (decl.operations.iter()).find(|op| op.name.name == operation)?;
+
+        operation.body.as_ref()
+    }
+
     /// Whether `adapter`'s `operation` hands its parameters straight to
-    /// native C, which takes a string or `Bytes` of any length, rather than
-    /// working with them in Croft.
+    /// native C, its body one `native` call, rather than working with them
+    /// in Croft.
     pub fn is_native_operation(&self, adapter: &Resolved, operation: &str) -> bool {
-        let context = &self.program.contexts[&adapter.context];
-
-        let decl = context
-            .adapters
-            .iter()
-            .find(|a| a.name.name == adapter.name);
-
-        let operation =
-            decl.and_then(|decl| (decl.operations.iter()).find(|op| op.name.name == operation));
-
-        let body = operation.and_then(|operation| operation.body.as_ref());
+        let body = self.operation_body(adapter, operation);
 
         matches!(body.map(|body| &body.kind), Some(ExprKind::Native(..)))
+    }
+
+    /// Whether `adapter`'s `operation` takes each string and `Bytes` of
+    /// any length, since its body only hands them to native C, which is
+    /// told how long they are: passed whole, as `path.to_bytes()` or as
+    /// `path.length()`. A body that works with one in Croft reads it as no
+    /// longer than its size, so a longer one stops the program at the call.
+    pub fn takes_any_length(&self, adapter: &Resolved, port: &Resolved, operation: &str) -> bool {
+        let Some(body) = self.operation_body(adapter, operation) else {
+            return false;
+        };
+
+        let names = self.adapter_parameter_names(adapter, operation);
+        let parameters = self.operation_parameters(port, operation);
+
+        let texts = (names.iter().zip(&parameters))
+            .filter(|(_, (_, ty))| is_string(ty) || is_bytes(ty))
+            .map(|(name, _)| name.as_str());
+
+        texts.into_iter().all(|name| only_told_length(body, name))
+    }
+
+    /// Whether `adapter`'s `operation` calls native C anywhere in its
+    /// body, which may give up a task's turn while it waits on a socket or
+    /// a time.
+    pub fn calls_native(&self, adapter: &Resolved, operation: &str) -> bool {
+        self.operation_body(adapter, operation)
+            .is_some_and(has_native)
+    }
+
+    /// The `native` call that is the whole body of `adapter`'s
+    /// `operation`, when it can be written where the port is called rather
+    /// than as a function: one that copies no string into a C string, and
+    /// gives back no string or `Bytes`, so it's smaller written in place.
+    /// Every argument is a parameter, a constant or a literal.
+    pub fn inline_native(&self, adapter: &Resolved, operation: &str) -> Option<&'a Expr> {
+        let body = self.operation_body(adapter, operation)?;
+
+        let ExprKind::Native(_, arguments) = &body.kind else {
+            return None;
+        };
+
+        let plain = arguments.iter().all(|argument| {
+            let ty = self.facts.types.get(&argument.value.id);
+
+            match &argument.value.kind {
+                ExprKind::String(_) => true,
+                _ if ty == Some(&Type::String) => false,
+                ExprKind::Name(_) | ExprKind::Int(_) | ExprKind::Bool(_) => true,
+                _ => is_plain_argument(&argument.value),
+            }
+        });
+
+        let result = self
+            .facts
+            .types
+            .get(&body.id)
+            .cloned()
+            .unwrap_or(Type::Unit);
+        let gives_text = is_string(&result) || is_bytes(&result);
+
+        (plain && !gives_text).then_some(body)
+    }
+}
+
+/// Whether every use of the parameter `name` in `body` hands it to native
+/// C, which is told its length: as a `native` call's argument, whole, as
+/// `name.to_bytes()` or as `name.length()`.
+fn only_told_length(body: &Expr, name: &str) -> bool {
+    let is_name = |value: &Expr| matches!(&value.kind, ExprKind::Name(n) if n == name);
+
+    let method_of = |value: &Expr, methods: &[&str]| match &value.kind {
+        ExprKind::Call(callee, arguments) if arguments.is_empty() => matches!(
+            &callee.kind,
+            ExprKind::Field(receiver, method) if is_name(receiver) && methods.contains(&method.name.as_str())
+        ),
+        _ => false,
+    };
+
+    let (mut read, mut told) = (0, 0);
+
+    any_expr(body, &mut |value| {
+        if is_name(value) {
+            read += 1;
+        }
+
+        if let ExprKind::Native(_, arguments) = &value.kind {
+            told += (arguments.iter())
+                .filter(|a| is_name(&a.value) || method_of(&a.value, &["to_bytes", "length"]))
+                .count();
+        }
+
+        false
+    });
+
+    read == told
+}
+
+/// Whether `value` holds a `native` call anywhere.
+fn has_native(value: &Expr) -> bool {
+    matches!(value.kind, ExprKind::Native(..)) || value.children().into_iter().any(has_native)
+}
+
+/// Whether `value`, an argument to a native, works nothing out that the
+/// call's place would have to: a field of a parameter, such as
+/// `position.x`, or a string's `to_bytes()` or a value's `length()`.
+fn is_plain_argument(value: &Expr) -> bool {
+    match &value.kind {
+        ExprKind::Name(_) | ExprKind::Int(_) | ExprKind::Bool(_) | ExprKind::String(_) => true,
+        ExprKind::Field(inner, _) => is_plain_argument(inner),
+        ExprKind::Call(callee, arguments) if arguments.is_empty() => match &callee.kind {
+            ExprKind::Field(receiver, method) => {
+                matches!(method.name.as_str(), "to_bytes" | "length") && is_plain_argument(receiver)
+            }
+            _ => false,
+        },
+        _ => false,
     }
 }

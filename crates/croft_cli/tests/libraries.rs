@@ -41,11 +41,11 @@ fn number(): Int { native read_greeting() }
 /// folder and calls it.
 const NATIVE_C: &str = "\
 #include <greet.h>
-#include \"program.h\"
+#include \"greeter.h\"
 
-void read_greeting(croft_int *out)
+long read_greeting(void)
 {
-    *out = greet_number();
+    return greet_number();
 }
 ";
 
@@ -62,6 +62,7 @@ fn project(name: &str, settings: &str) -> Option<PathBuf> {
     fs::write(folder.join("app.croft"), SOURCE).unwrap();
     fs::write(folder.join("native_greeter.croft"), ADAPTER).unwrap();
     fs::write(folder.join("greet.c"), NATIVE_C).unwrap();
+    fs::write(folder.join("greeter.h"), "long read_greeting(void);\n").unwrap();
     fs::write(
         folder.join("croft.toml"),
         format!(

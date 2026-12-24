@@ -380,7 +380,7 @@ struct Compared {
 /// runs against what it expects instead. `hashed_collections` runs only its
 /// `full` target: its `test` target's maps don't fit in a 6502's 64 KB,
 /// where it's 25 KB too large.
-const COMPARED: [Compared; 29] = [
+const COMPARED: [Compared; 31] = [
     on_its_own("arithmetic", &ARITHMETIC),
     on_its_own("byte_index_ends", &BYTE_INDEX_ENDS),
     on_its_own("repeat_counts", &REPEAT_COUNTS),
@@ -445,6 +445,18 @@ const COMPARED: [Compared; 29] = [
         natives: &["natives.c"],
         cases: &[""],
     },
+    Compared {
+        name: "plain_natives",
+        target: "test",
+        natives: &["natives.c"],
+        cases: &[""],
+    },
+    Compared {
+        name: "native_names",
+        target: "test",
+        natives: &["screen.c"],
+        cases: &[""],
+    },
 ];
 
 /// A program with no C of its own, run with its `test` target.
@@ -485,7 +497,19 @@ fn runs_programs_with_arguments_as_on_the_desktop_on_a_6502() {
         let desktop = generate(&source, target, &format!("{name}_cc65_desktop"));
         let mos6502 = generate_for_6502(&source, target, &format!("{name}_cc65"));
 
-        for native in *natives {
+        // Each native's C comes with the header beside it that declares it.
+        let headers = natives
+            .iter()
+            .map(|native| Path::new(native).with_extension("h"));
+        let headers: Vec<_> = headers
+            .filter(|header| source.join(header).exists())
+            .collect();
+
+        for native in natives
+            .iter()
+            .map(Path::new)
+            .chain(headers.iter().map(|h| h.as_path()))
+        {
             fs::copy(source.join(native), desktop.join(native)).expect("the natives");
             fs::copy(source.join(native), mos6502.join(native)).expect("the natives");
         }
@@ -521,6 +545,39 @@ fn runs_programs_with_arguments_as_on_the_desktop_on_a_6502() {
 /// machine named by hand, as Air builds it (`-t none -D__C64__`). Its
 /// failure messages are turned into PETSCII only in the second, and the
 /// test for that mustn't be a comparison cc65 can see is always true.
+/// std.files's C compiles for a 6502, with its plain natives. A Commodore's
+/// C library has no `lseek`, which `fseek` needs, so it's compiled there but
+/// not linked.
+#[test]
+fn compiles_std_files_for_a_6502() {
+    let Some(cc65) = find_cc65() else {
+        return;
+    };
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/file_parts");
+    let output = generate_for_6502(&source, "test", "file_parts_cc65");
+
+    for machine in ["sim6502"].iter().chain(MACHINES.iter()) {
+        let built = cc65
+            .command("cl65")
+            .args(["-t", machine])
+            .args(FLAGS)
+            .args(["-c", "-o", "croft_files.o", "croft_files.c"])
+            .current_dir(&output)
+            .output()
+            .expect("cl65 runs");
+
+        assert!(
+            built.status.success(),
+            "cl65 -t {machine}: {}{}",
+            String::from_utf8_lossy(&built.stdout),
+            String::from_utf8_lossy(&built.stderr)
+        );
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 #[test]
 fn builds_the_runtime_without_warnings_for_a_commodore() {
     let Some(cc65) = find_cc65() else {

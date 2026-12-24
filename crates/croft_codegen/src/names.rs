@@ -1,5 +1,6 @@
 //! C names for Croft declarations and types.
 
+pub use croft_analysis::naming::c_identifier;
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::Type;
@@ -19,11 +20,7 @@ pub fn source_place(program: &croft_analysis::Program, span: croft_syntax::Span)
 /// `Dungeon_Room_Enemy` for `Room.Enemy` in context `Dungeon`, and
 /// `Shop_Pair_Int_String` for the instance `Pair<Int, String>`.
 pub fn c_name(named: &Resolved) -> String {
-    format!(
-        "{}_{}",
-        c_identifier(&named.context),
-        c_identifier(&named.name)
-    )
+    croft_analysis::naming::c_name(&named.context, &named.name)
 }
 
 /// The C name for something `owner` declares inside it, such as an enum's
@@ -31,46 +28,6 @@ pub fn c_name(named: &Resolved) -> String {
 /// `Screen`. It's the C name `Screen.fill` would get.
 pub fn c_member_name(owner: &Resolved, member: &str) -> String {
     format!("{}_{}", c_name(owner), c_identifier(member))
-}
-
-/// A Croft name as a C identifier, different for every two names. ASCII
-/// letters, digits and `_` stay as they are, and `_0` starts a code for
-/// anything else: any other letter is `_0x`, its code in hex and `_` (`café`
-/// is `caf_0xe9_`), and a `_` written just before a `0` is `_0_`. A `.` and
-/// the brackets, commas and spaces of a generic instance's name become one
-/// `_`, with none at the end.
-///
-/// A `_` that stands for a `.` can't be read as a written one, because of how
-/// Croft names are written: a part before a `.` is in PascalCase, so it never
-/// holds `_`, and a part after one never starts with a digit, so it never
-/// starts a code either.
-fn c_identifier(name: &str) -> String {
-    let mut out = String::new();
-    let mut separated = false;
-    let mut chars = name.chars().peekable();
-
-    while let Some(c) = chars.next() {
-        let is_separator = c.is_ascii() && !c.is_ascii_alphanumeric() && c != '_';
-
-        if is_separator {
-            separated = true;
-            continue;
-        }
-
-        if separated && !out.is_empty() {
-            out.push('_');
-        }
-
-        separated = false;
-
-        match c {
-            '_' if chars.peek() == Some(&'0') => out.push_str("_0_"),
-            c if c.is_ascii() => out.push(c),
-            c => out.push_str(&format!("_0x{:x}_", u32::from(c))),
-        }
-    }
-
-    out
 }
 
 /// The C name for a field, a variant's part in a union, a local or a

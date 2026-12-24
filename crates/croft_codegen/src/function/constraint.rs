@@ -37,6 +37,19 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// each item of `List<String & Length(0, 8)>`, each key or value of
     /// a map, an option's value or a result's success, however deep.
     pub fn check_contents(&mut self, value: &str, ty: &Type, written: &TypeExpr, what: &str) {
+        self.check_contents_of(value, ty, written, what, false);
+    }
+
+    /// `check_contents`, leaving out, when `native` is set, a `Length` the
+    /// C type a native wrote can't break.
+    pub fn check_contents_of(
+        &mut self,
+        value: &str,
+        ty: &Type,
+        written: &TypeExpr,
+        what: &str,
+        native: bool,
+    ) {
         let contents: Vec<(&str, &str, Type)> = match ty {
             Type::List(item) | Type::SizedList(item, _) | Type::Set(item) => {
                 vec![("items", "each item", (**item).clone())]
@@ -51,7 +64,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         };
 
         for ((part, named, inner), argument) in contents.into_iter().zip(&written.arguments) {
-            if !has_constraint(argument) {
+            let checked: Vec<&ConstraintUse> = (argument.constraints.iter())
+                .filter(|constraint| !(native && self.type_keeps(&inner, constraint)))
+                .collect();
+
+            if checked.is_empty() && !has_contents_constraint(argument) {
                 continue;
             }
 
@@ -75,12 +92,105 @@ impl<'g, 'a> Writer<'g, 'a> {
             // `Holds: names: each value must satisfy Range(0, 5)`.
             let what = format!("{what}: {named}");
 
-            for constraint in &argument.constraints {
+            for constraint in checked {
                 self.check_constraint(&inner_value, &inner, constraint, &what);
             }
 
-            self.check_contents(&inner_value, &inner, argument, &what);
+            self.check_contents_of(&inner_value, &inner, argument, &what, native);
             self.close();
+        }
+    }
+
+    /// Checks `value`, of type `ty`, that a native wrote, against every
+    /// constraint the fields of each record in it have, as any value from
+    /// outside is checked: C can write anything its C type holds. A record
+    /// on its own, inside another, or in a list, set, map or option, is
+    /// checked by its own function (see `Generator::native_check`), and a
+    /// plain enum is checked to be one of its variants (see
+    /// `check_one_of_variants`). `gave` starts the message of that check, as
+    /// `lamp: \`native lamp_light\` gave back`.
+    pub fn check_from_native(&mut self, value: &str, ty: &Type, gave: &str) {
+        match self.gen.canonical(ty) {
+            Type::Named(named) if self.gen.is_scalar(ty) => {
+                self.check_one_of_variants(value, &named, gave);
+            }
+            Type::Named(named) => {
+                if let Some(check) = self.gen.native_check(&named) {
+                    self.line(format!("{check}(&{value});"));
+                }
+            }
+            Type::List(item) | Type::SizedList(item, _) | Type::Set(item) => {
+                self.check_items_from_native(value, "items", &item, gave);
+            }
+            Type::Map(key, item) => {
+                self.check_items_from_native(value, "keys", &key, gave);
+                self.check_items_from_native(value, "values", &item, gave);
+            }
+            Type::Option(item) if self.gen.has_native_check(&item) => {
+                self.open(format!("if ({value}.some)"));
+                self.check_from_native(&format!("{value}.value"), &item, gave);
+                self.close();
+            }
+            _ => {}
+        }
+    }
+
+    /// Checks `value`, a plain enum `named` C gave back, is one of its
+    /// variants: C can give back any number its C type holds, and a `match`
+    /// on it can look it up in a table with a row for each variant. Its C
+    /// type is unsigned, so that's one comparison with how many there are.
+    pub fn check_one_of_variants(&mut self, value: &str, named: &Resolved, gave: &str) {
+        let Some(count) = self.gen.variants_to_check(named) else {
+            return;
+        };
+
+        let message = (self.gen).c_text(&format!("{gave} a number that isn't a `{}`", named.name));
+
+        self.line(format!("CROFT_CHECK({value} < {count}, {message});"));
+    }
+
+    /// Checks each of the `part` of `value`, a list, set or map, of type
+    /// `item`, as `check_from_native` does, when that tests anything.
+    fn check_items_from_native(&mut self, value: &str, part: &str, item: &Type, gave: &str) {
+        if !self.gen.has_native_check(item) {
+            return;
+        }
+
+        let index = self.index_variable();
+        self.open(format!(
+            "for ({index} = 0; {index} < {value}.length; {index}++)"
+        ));
+        self.check_from_native(&format!("{value}.{part}[{index}]"), item, gave);
+        self.close();
+    }
+
+    /// Whether `constraint` is the built-in `Length` from 0, or less, to at
+    /// least the most a value of `ty` holds, which no value of `ty` breaks.
+    pub(crate) fn type_keeps(&self, ty: &Type, constraint: &ConstraintUse) -> bool {
+        let declared = (self
+            .gen
+            .model
+            .resolve(&self.context, None, &constraint.name))
+        .is_some_and(|found| found.kind == SymbolKind::Constraint);
+
+        if constraint.each
+            || constraint.error.is_some()
+            || declared
+            || constraint.name.text() != "Length"
+        {
+            return false;
+        }
+
+        let [low, high] = constraint.arguments.as_slice() else {
+            return false;
+        };
+
+        let known =
+            |value: &Expr| evaluate(self.gen.program, &self.gen.model, &self.context, value);
+
+        match (known(low), known(high), self.most_held(ty)) {
+            (Some(low), Some(high), Some(most)) => low <= 0 && most <= high,
+            _ => false,
         }
     }
 

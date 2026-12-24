@@ -1,0 +1,6 @@
+module names
+
+@adapter(main.name, native: "names.c")
+fn name(): String & Length(0, 16) {
+  native read_name()
+}

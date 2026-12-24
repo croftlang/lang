@@ -134,6 +134,28 @@ pub struct Writer<'g, 'a> {
     /// The adapter function being written, named in full, as
     /// `quayside.all`, if it is one.
     pub adapter: Option<String>,
+    /// The port function the adapter function being written fills, named
+    /// in full, as `engine.screen_setup`, if it is one.
+    pub port: Option<String>,
+    /// The most characters each string parameter holds, by its C name,
+    /// from the `Length` its port gives it, for copying it into a C string.
+    pub string_lengths: HashMap<String, i64>,
+    /// The parameter the function's own result `Length` names, such as
+    /// `most`, whose room a `let` naming it in its `Length` is kept in.
+    pub result_length: Option<String>,
+    /// The result's value, `(*out).value`, when a `let` the body gives back
+    /// as `Ok(data)` is made there, so making the result never clears it.
+    pub(crate) kept_value: Option<String>,
+    /// The C variable holding the most a `let`'s `Length` allows, while a
+    /// native writes that `let`'s `Bytes`: the native is given that much
+    /// room, or the room they have when that's less.
+    pub(crate) bytes_room: Option<String>,
+    /// The `let` names whose `Length` a native's room already kept to, so
+    /// it isn't checked again.
+    room_kept: HashSet<String>,
+    /// The `let` names a native gave their value, held in the C type it
+    /// wrote, so a `Length` that type can't break isn't checked.
+    native_lets: HashSet<String>,
     pub returns: Returns,
     declarations: Vec<String>,
     lines: Vec<String>,
@@ -286,6 +308,13 @@ impl<'g, 'a> Writer<'g, 'a> {
             label: String::new(),
             result_label: None,
             adapter: None,
+            port: None,
+            string_lengths: HashMap::new(),
+            result_length: None,
+            kept_value: None,
+            bytes_room: None,
+            room_kept: HashSet::new(),
+            native_lets: HashSet::new(),
             returns,
             declarations: Vec::new(),
             lines: Vec::new(),

@@ -6,17 +6,59 @@
 // of them are sent again.
 module curl_http
 
+import { to_bytes } from std.text
 import { Map } from std.collections
-import { HEADER_LENGTH, HttpError, Response } from std.http
+import { HEADER_LENGTH, HttpError, Response, TimedOut, TooLarge, Unreachable } from std.http
+
+// The error a native's number stands for, as croft_http.h numbers them.
+fn failure(code: Int): HttpError {
+  match code {
+    2 -> TimedOut
+    3 -> TooLarge
+    _ -> Unreachable
+  }
+}
 
 @adapter(std.http.get)
-fn get(url: String & Length(1, 1024), headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8)): Result<Response, HttpError> { native croft_http_get(url, headers) }
+fn get(url: String & Length(1, 1024), headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8)): Result<Response, HttpError> {
+  let response: Response = native croft_http_get(url.to_bytes(), url.length(), headers)
+  let code: Int = native croft_http_failure()
+
+  match code {
+    0 -> Ok(response)
+    _ -> Err(failure(code))
+  }
+}
 
 @adapter(std.http.post)
-fn post(url: String & Length(1, 1024), headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8), body: Bytes): Result<Response, HttpError> { native croft_http_post(url, headers, body) }
+fn post(url: String & Length(1, 1024), headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8), body: Bytes): Result<Response, HttpError> {
+  let response: Response = native croft_http_post(url.to_bytes(), url.length(), headers, body, body.length())
+  let code: Int = native croft_http_failure()
+
+  match code {
+    0 -> Ok(response)
+    _ -> Err(failure(code))
+  }
+}
 
 @adapter(std.http.put)
-fn put(url: String & Length(1, 1024), headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8), body: Bytes): Result<Response, HttpError> { native croft_http_put(url, headers, body) }
+fn put(url: String & Length(1, 1024), headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8), body: Bytes): Result<Response, HttpError> {
+  let response: Response = native croft_http_put(url.to_bytes(), url.length(), headers, body, body.length())
+  let code: Int = native croft_http_failure()
+
+  match code {
+    0 -> Ok(response)
+    _ -> Err(failure(code))
+  }
+}
 
 @adapter(std.http.delete)
-fn delete(url: String & Length(1, 1024), headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8)): Result<Response, HttpError> { native croft_http_delete(url, headers) }
+fn delete(url: String & Length(1, 1024), headers: Map<String & Length(0, 64), String & Length(0, HEADER_LENGTH)> & Length(0, 8)): Result<Response, HttpError> {
+  let response: Response = native croft_http_delete(url.to_bytes(), url.length(), headers)
+  let code: Int = native croft_http_failure()
+
+  match code {
+    0 -> Ok(response)
+    _ -> Err(failure(code))
+  }
+}

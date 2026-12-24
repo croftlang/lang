@@ -7,12 +7,14 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
+use super::block::is_plain_read;
 use super::interpolation::digits_function;
 use super::range::{is_atom, Span};
 use super::{Into, Writer};
 use crate::names::c_name;
 use crate::program::constraints::{CheckPlace, Checked};
 use crate::program::proven_ranges::{KNOWN, PROVEN};
+use crate::types::bounds::{is_bytes, is_string};
 
 /// The most characters a whole number takes as text: `-2147483648`.
 const INT_DIGITS: i64 = 11;
@@ -219,7 +221,7 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let parameters = self.gen.operation_parameters(port, name);
 
-        let native = self.gen.is_native_operation(&adapter, name);
+        let native = self.gen.takes_any_length(&adapter, port, name);
 
         // A call that proves the `Range`s the adapter could leave out, or
         // could check them itself, is renamed as a call to a function is
@@ -256,11 +258,100 @@ impl<'g, 'a> Writer<'g, 'a> {
         let result = self.gen.operation_result(port, name);
         let result = self.gen.keep_bound(&result, ty);
 
-        if !native {
+        let ranges_left = !provable.is_empty() && !proven;
+        let checked_inside = !known && self.operation_checks(port, name, ranges_left);
+
+        // An adapter whose body only calls native C is written here, when
+        // it leaves nothing to check: one C call fewer.
+        if let Some(body) = self
+            .gen
+            .inline_native(&adapter, name)
+            .filter(|_| !checked_inside)
+        {
+            let names = self.gen.adapter_parameter_names(&adapter, name);
+            return self.may_wait(|writer| {
+                writer.native_here(&adapter, body, (&names, &parameters), passed, &result, into)
+            });
+        }
+
+        if !self.gen.calls_native(&adapter, name) {
             return self.call_to(&function, passed, &result, into);
         }
 
-        self.may_wait(|writer| writer.call_to_fill(&function, passed, &result, into))
+        match native {
+            true => self.may_wait(|writer| writer.call_to_fill(&function, passed, &result, into)),
+            false => self.may_wait(|writer| writer.call_to(&function, passed, &result, into)),
+        }
+    }
+
+    /// Whether the adapter function for `port`'s `operation` checks
+    /// anything itself for a call: a constraint on a parameter other than
+    /// a `Range` (of which `ranges_left` says whether the call leaves any
+    /// to check), or one on the result.
+    fn operation_checks(&self, port: &Resolved, operation: &str, ranges_left: bool) -> bool {
+        let operations = self.gen.model.operations_of(port);
+
+        let Some(expected) = operations.iter().find(|op| op.name == operation) else {
+            return true;
+        };
+
+        let mut constraints =
+            (expected.parameters.iter()).flat_map(|(_, _, constraints)| *constraints);
+
+        let others = constraints
+            .any(|constraint| self.gen.constant_range(&port.context, constraint).is_none());
+
+        others || ranges_left || !expected.result_constraints.is_empty()
+    }
+
+    /// `body`, the `native` call adapter function `adapter` is made of,
+    /// written where its port is called: each of its parameters, named
+    /// `names` in C and typed as `parameters` says, stands for what the call
+    /// passes it. A check of what C gives back names the adapter, as it
+    /// does in the adapter's own function.
+    fn native_here(
+        &mut self,
+        adapter: &Resolved,
+        body: &Expr,
+        (names, parameters): (&[String], &[(String, Type)]),
+        passed: Vec<String>,
+        result: &Type,
+        into: Into<'_>,
+    ) -> String {
+        let ExprKind::Native(function, arguments) = &body.kind else {
+            return "0".to_string();
+        };
+
+        self.push_scope();
+
+        for ((name, (_, ty)), c) in names.iter().zip(parameters).zip(passed) {
+            let value = match self.gen.is_scalar(ty) || is_string(ty) || is_bytes(ty) {
+                // A string or `Bytes` worked out from more than a name is
+                // kept in a view first, since the body may read it twice, as
+                // `path.to_bytes()` and `path.length()`.
+                true if (is_string(ty) || is_bytes(ty)) && !is_plain_read(&c) => {
+                    let view_type = match is_string(ty) {
+                        true => "croft_string_view",
+                        false => "croft_bytes_view",
+                    };
+                    let view = self.raw_variable("v", view_type);
+                    self.line(format!("{view} = {c};"));
+                    self.views.insert(view.clone());
+                    view
+                }
+                true => c,
+                false => format!("(*{c})"),
+            };
+
+            self.bind(name, value, ty.clone());
+        }
+
+        let label = std::mem::replace(&mut self.label, adapter.name.clone());
+        let c = self.native_into(&function.name, arguments, Some(result), into);
+        self.label = label;
+        self.pop_scope();
+
+        c
     }
 
     /// A port function of `std.console`, which the runtime supplies on

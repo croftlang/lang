@@ -4,7 +4,7 @@
 /* A number from low to high, both included, with every one as likely: a
    draw below the threshold is thrown away, so the remainder has no bias.
    The checks on the port have already made sure low isn't above high. */
-void croft_random_between(croft_int low, croft_int high, croft_int *out)
+long croft_random_between(long low, long high)
 {
     unsigned long span;
     unsigned long threshold;
@@ -31,11 +31,10 @@ void croft_random_between(croft_int low, croft_int high, croft_int *out)
     /* low + offset is at most high, but offset alone can be past
        CROFT_INT_MAX when low is negative, so it's added in two steps. */
     if (offset > (unsigned long) CROFT_INT_MAX) {
-        *out = (croft_int) (low + CROFT_INT_MAX);
-        *out = (croft_int) (*out + (croft_int) (offset - (unsigned long) CROFT_INT_MAX));
+        low = (croft_int) (low + CROFT_INT_MAX);
 
-        return;
+        return (croft_int) (low + (croft_int) (offset - (unsigned long) CROFT_INT_MAX));
     }
 
-    *out = (croft_int) (low + (croft_int) offset);
+    return (croft_int) (low + (croft_int) offset);
 }

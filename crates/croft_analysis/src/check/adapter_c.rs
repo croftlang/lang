@@ -20,6 +20,7 @@ impl<'a> Checker<'a> {
     /// names. What each names is kept for the targets that take it.
     pub(super) fn check_adapter_c(&mut self) {
         let program = self.program;
+        let mut faulty = Vec::new();
 
         for context in program.contexts.values() {
             if context.is_standard {
@@ -27,12 +28,21 @@ impl<'a> Checker<'a> {
             }
 
             for adapter in &context.adapters {
+                let before = self.errors.len();
+                let key = (context.name.name.clone(), adapter.name.name.clone());
+
                 if let Some(c) = self.adapter_c(context, adapter) {
-                    let key = (context.name.name.clone(), adapter.name.name.clone());
-                    self.facts.adapter_c.insert(key, c);
+                    self.facts.adapter_c.insert(key.clone(), c);
+                }
+
+                // Its headers can't be looked for until its C files are right.
+                if self.errors.len() > before {
+                    faulty.push(key);
                 }
             }
         }
+
+        self.check_native_declarations(&faulty);
     }
 
     /// The C `adapter` names, when it names any, reporting each path or

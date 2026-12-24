@@ -1,6 +1,6 @@
 //! Calling native code.
 
-use croft_syntax::ast::{Argument, Identifier};
+use croft_syntax::ast::{Argument, ExprKind, Identifier};
 use croft_syntax::Span;
 
 use super::{BodyChecker, BodyKind};
@@ -32,6 +32,11 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
 
         self.native_once(function);
 
+        if let Some(wrapped @ (Type::Result(..) | Type::Option(_))) = expected {
+            let message = wrapped_result(function, arguments, wrapped);
+            self.error(message, span);
+        }
+
         expected.cloned().unwrap_or(Type::Unknown)
     }
 
@@ -61,5 +66,55 @@ impl<'c, 'a> BodyChecker<'c, 'a> {
         );
 
         self.error(message, function.span);
+    }
+}
+
+/// The error for a `native` call whose value is to be a `Result` or an
+/// `Option`, `wrapped`: C gives back a plain value, and the adapter makes
+/// the `Result` or `Option` from it. It shows the lines to write, in the
+/// call's own names. For a `Result<Unit, _>` or an `Option<Unit>` they keep
+/// C's answer and make the `Result` or `Option` from it, since that answer
+/// is all the adapter has to tell `Ok` from `Err`.
+fn wrapped_result(function: &Identifier, arguments: &[Argument], wrapped: &Type) -> String {
+    let written: Vec<String> = (arguments.iter())
+        .map(|argument| match &argument.value.kind {
+            ExprKind::Name(name) => name.clone(),
+            _ => "...".to_string(),
+        })
+        .collect();
+
+    let call = format!("native {}({})", function.name, written.join(", "));
+
+    let (kind, inner, made) = match wrapped {
+        Type::Result(value, _) => ("Result", &**value, "Ok"),
+        Type::Option(value) => ("Option", &**value, "Some"),
+        _ => return String::new(),
+    };
+
+    let start = format!(
+        "`native {}` can't give back `{wrapped}`: C gives back a plain value, and the adapter's body makes the `{kind}` from it",
+        function.name
+    );
+
+    if *inner != Type::Unit {
+        return format!(
+            "{start}, such as `let value: {inner} = {call}` followed by `{made}(value)`"
+        );
+    }
+
+    // C's answer is all there is to make the `Result` or `Option` from, so
+    // the example keeps it, in a name none of the call's arguments has.
+    let code = match written.iter().any(|name| name == "code") {
+        true => "answer",
+        false => "code",
+    };
+
+    match wrapped {
+        Type::Result(_, error) => format!(
+            "{start}. Have C give back a number that says how it went, such as `let {code}: Int = {call}`, then give back `Ok(Unit)` when `{code}` says it worked and `Err` with a `{error}` when it didn't"
+        ),
+        _ => format!(
+            "{start}. Have C give back a number that says whether there's one, such as `let {code}: Int = {call}`, then give back `Some(Unit)` when `{code}` says there is and `None` when there isn't"
+        ),
     }
 }

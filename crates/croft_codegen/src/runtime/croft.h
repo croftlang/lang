@@ -112,14 +112,6 @@ typedef struct {
 #define CROFT_BYTES_VIEW(b) croft_bytes_view_from((b).items, (b).length)
 #define CROFT_BYTES_OUT(b) (b).items, &(b).length, (croft_length) sizeof ((b).items)
 
-/* Where a native writes Bytes of any size: their values, where their
-   length goes, and how many values there is room for. */
-typedef struct {
-    unsigned char *items;
-    croft_length *length;
-    croft_length capacity;
-} croft_bytes_writer;
-
 #define CROFT_MAX(a, b) ((a) > (b) ? (a) : (b))
 #define CROFT_MIN(a, b) ((a) < (b) ? (a) : (b))
 /* The number kept from low to high, as croft_int_clamp keeps it, for numbers
@@ -313,7 +305,6 @@ void croft_bytes_slice(croft_bytes_view bytes, croft_int start, croft_int end, u
                        croft_length capacity);
 void croft_bytes_to_text(croft_bytes_view bytes, char *out, croft_length *length, croft_length capacity);
 void croft_string_to_bytes(croft_string_view text, unsigned char *out, croft_length *length, croft_length capacity);
-void croft_bytes_writer_to(unsigned char *items, croft_length *length, croft_length capacity, croft_bytes_writer *out);
 
 croft_bool croft_string_to_int(croft_string_view text, croft_int *out);
 

@@ -469,7 +469,7 @@ impl<'g, 'a> Writer<'g, 'a> {
     }
 
     /// The most items or characters a value of `ty` holds.
-    fn most_held(&self, ty: &Type) -> Option<i64> {
+    pub(super) fn most_held(&self, ty: &Type) -> Option<i64> {
         let sizes = &self.gen.sizes;
 
         match ty {
@@ -550,49 +550,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         )?;
 
         Span::new(low, high).within(Span::new(WHOLE_LOW, WHOLE_HIGH))
-    }
-
-    /// The `Range` written for a whole number a native is given, when it has
-    /// one whose ends are constants: a parameter, `let` or loop counter's
-    /// own, a field's, or the result's of the function called. It holds,
-    /// since each is checked where the number is made: a parameter as the
-    /// operation starts (or by every caller, when they prove it), a `let`
-    /// or field when it's given a value, and a result before it's given
-    /// back. Anything else, such as a literal or a sum, has none, so a
-    /// native's types follow only what the program declares.
-    pub fn written_range(&self, value: &Expr) -> Option<Span> {
-        if self.type_of(value, None) != Type::Int {
-            return None;
-        }
-
-        match &value.kind {
-            ExprKind::Name(name) => match self.gen.facts.meaning(value.id) {
-                // A module's `let mut` keeps to the `Range` it's declared
-                // with, since each assignment is checked against it.
-                Some(Meaning::Const(found)) => self.gen.module_let_range(found),
-                Some(Meaning::Local) => {
-                    let (c, _) = self.lookup(name)?;
-                    self.written_ranges.get(&c).copied()
-                }
-                _ => None,
-            },
-            ExprKind::Field(inner, field) => {
-                if self.gen.facts.meaning(value.id) != Some(&Meaning::Property) {
-                    return None;
-                }
-
-                let Type::Named(owner) = self.type_of(inner, None) else {
-                    return None;
-                };
-
-                self.gen.field_range(&owner, &field.name)
-            }
-            ExprKind::Call(..) => match self.gen.facts.meaning(value.id) {
-                Some(Meaning::Declared(found)) => self.gen.result_range(found),
-                _ => None,
-            },
-            _ => None,
-        }
     }
 
     /// Notes the range of `value`, a whole number the function gives back,

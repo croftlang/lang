@@ -4,7 +4,8 @@
 //! once. An adapter a target doesn't take builds nothing there, so a
 //! Spectrum build never sees a desktop's SDL files.
 
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use croft_syntax::ast::Identifier;
 
@@ -84,5 +85,491 @@ impl Program {
         }
 
         c
+    }
+}
+
+/// A header Croft copies beside the C files a target builds: every `.h` in
+/// the folder of each of them. program.c includes each one, so the natives
+/// the adapters call are declared by the user's own headers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NativeHeader {
+    /// The header on this machine.
+    pub path: PathBuf,
+    /// The prefix of the package whose C file it's beside, or `None` for
+    /// the program's own.
+    pub package: Option<String>,
+}
+
+impl NativeHeader {
+    /// The name the header is copied to and included by: its own for the
+    /// program's, with the package's name in front for a package's unless
+    /// it starts with it already (see `copy_name`).
+    pub fn copy_name(&self, program: &Program) -> String {
+        let package = (self.package.as_ref()).map(|prefix| {
+            (program.package_names.get(prefix))
+                .unwrap_or(prefix)
+                .as_str()
+        });
+
+        copy_name(package, file_name(&self.path))
+    }
+}
+
+impl Program {
+    /// The headers `target` copies beside the generated C: those in the
+    /// folder of each C file it builds, each folder once, in the order
+    /// `target_c` gives the files, each folder's headers sorted by name.
+    pub fn target_headers(&self, target: &str) -> Vec<NativeHeader> {
+        headers_beside(&self.target_c(target).native)
+    }
+}
+
+/// Every header in the folder of each of `files` that's on this machine,
+/// each folder once, in the order of the files, each folder's headers
+/// sorted by name.
+pub fn headers_beside(files: &[NativeFile]) -> Vec<NativeHeader> {
+    let mut folders: Vec<(PathBuf, Option<String>)> = Vec::new();
+
+    for file in files {
+        let Some(folder) = file
+            .on_disk()
+            .and_then(|path| path.parent().map(Path::to_path_buf))
+        else {
+            continue;
+        };
+
+        let key = (folder, file.package.clone());
+
+        if !folders.contains(&key) {
+            folders.push(key);
+        }
+    }
+
+    (folders.into_iter())
+        .flat_map(|(folder, package)| {
+            (headers_in(&folder).into_iter()).map(move |path| NativeHeader {
+                path,
+                package: package.clone(),
+            })
+        })
+        .collect()
+}
+
+/// Every `.h` file in `folder`, sorted, or none when it can't be read.
+pub fn headers_in(folder: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+
+    let mut headers: Vec<PathBuf> = (entries.filter_map(Result::ok))
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == "h"))
+        .collect();
+
+    headers.sort();
+
+    headers
+}
+
+/// The name a native file is copied to: its own for the program's, and
+/// with the package's name in front for a package's, unless it starts
+/// with it already.
+pub fn copy_name(package: Option<&str>, name: &str) -> String {
+    match package {
+        Some(package) if !name.starts_with(&format!("{package}_")) => {
+            format!("{package}_{name}")
+        }
+        _ => name.to_string(),
+    }
+}
+
+/// The last part of a file's path.
+pub fn file_name(path: &Path) -> &str {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+}
+
+/// A function a header declares, as a careful scan of its text finds it:
+/// a name followed by `(`, outside comments, strings and character
+/// constants. That's every prototype and function-like macro, along with
+/// calls in any code the header holds, which is all a check for whether a
+/// native is declared needs. It's no C parser.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declared {
+    pub name: String,
+    /// What's written from the end of the last declaration up to the `)`
+    /// that closes the parameters, on one line: `void lamp(int level)`.
+    pub declaration: String,
+}
+
+/// Each function `header` declares (see `Declared`), in the order written.
+pub fn declared_functions(header: &str) -> Vec<Declared> {
+    let code = without_comments(header);
+    let bytes = code.as_bytes();
+    let mut found = Vec::new();
+    let mut at = 0;
+
+    while at < bytes.len() {
+        let byte = bytes[at];
+
+        if !(byte.is_ascii_alphabetic() || byte == b'_') {
+            at += 1;
+            continue;
+        }
+
+        let start = at;
+
+        while at < bytes.len() && (bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_') {
+            at += 1;
+        }
+
+        let name = &code[start..at];
+        let mut next = at;
+
+        while next < bytes.len() && bytes[next].is_ascii_whitespace() {
+            next += 1;
+        }
+
+        if bytes.get(next) != Some(&b'(') {
+            continue;
+        }
+
+        // A declaration may run over several lines: it starts after the
+        // last `;`, `}` or `{`, or after the last preprocessor line.
+        let begins = (code[..start].rfind([';', '}', '{']))
+            .map_or(0, |end| end + 1)
+            .max(line_start_after_directive(&code, start));
+
+        let mut depth = 0;
+        let mut end = next;
+
+        while end < bytes.len() {
+            match bytes[end] {
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+
+                    if depth == 0 {
+                        end += 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+
+            end += 1;
+        }
+
+        let declaration: Vec<&str> = code[begins..end].split_whitespace().collect();
+
+        found.push(Declared {
+            name: name.to_string(),
+            declaration: declaration.join(" ").replace("( ", "(").replace(" )", ")"),
+        });
+    }
+
+    found
+}
+
+/// The words of C that a declaration may write before `(` or `;` but that
+/// never name what it declares.
+const C_WORDS: [&str; 32] = [
+    "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+    "enum", "extern", "float", "for", "goto", "if", "int", "long", "register", "return", "short",
+    "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void",
+    "volatile", "while",
+];
+
+/// Every name `text`, a header or Croft's own C, declares at file scope, as
+/// a careful scan of its text finds them: each macro `#define` names, each
+/// function, variable and type a declaration names, and each constant of an
+/// `enum`. Fields, parameters, struct tags and what a body or a macro
+/// holds are left out, as are names in comments and strings. It's no C
+/// parser, and may find a name or two more than C would, which is all
+/// keeping Croft's names clear of the user's needs.
+pub fn declared_names(text: &str) -> Vec<String> {
+    let code = without_comments(text);
+    let mut found: Vec<String> = Vec::new();
+    let mut add = |name: &str| {
+        if !C_WORDS.contains(&name) && !name.starts_with("__") && !found.iter().any(|n| n == name) {
+            found.push(name.to_string());
+        }
+    };
+
+    // A preprocessor line, with any lines it goes on to, gives only the
+    // name it defines, if it's a `#define`.
+    let mut lines = String::new();
+    let mut going_on = false;
+
+    for line in code.split_inclusive('\n') {
+        let directive = going_on || line.trim_start().starts_with('#');
+
+        if !going_on {
+            let defined = (line.trim_start().strip_prefix('#'))
+                .and_then(|rest| rest.trim_start().strip_prefix("define"));
+
+            if let Some(rest) = defined.filter(|rest| rest.starts_with([' ', '\t'])) {
+                let name: String = (rest.trim_start().chars())
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
+
+                if !name.is_empty() {
+                    add(&name);
+                }
+            }
+        }
+
+        going_on = directive && line.trim_end().ends_with('\\');
+
+        match directive {
+            true => lines.push('\n'),
+            false => lines.push_str(line),
+        }
+    }
+
+    let tokens = c_tokens(&lines);
+
+    // What each open brace is: an enum's list, or anything else.
+    let mut braces: Vec<bool> = Vec::new();
+    let mut parens = 0;
+    // After `=` at file scope or in an enum's list, up to the next `,` or
+    // `;`, names are values.
+    let mut value = false;
+
+    for (at, token) in tokens.iter().enumerate() {
+        let next = tokens.get(at + 1).map(String::as_str);
+        let before = at.checked_sub(1).map(|at| tokens[at].as_str());
+
+        match token.as_str() {
+            "{" => {
+                let enum_list = (tokens[..at].iter().rev().take(2)).any(|token| token == "enum");
+                braces.push(enum_list);
+                value = false;
+                continue;
+            }
+            "}" => {
+                braces.pop();
+                value = false;
+                continue;
+            }
+            "(" => parens += 1,
+            ")" => parens -= 1,
+            "=" if parens == 0 => value = true,
+            "," | ";" if parens == 0 => value = false,
+            _ => {}
+        }
+
+        let is_name = token.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
+
+        if !is_name || value {
+            continue;
+        }
+
+        let tagged = before.is_some_and(|before| ["struct", "union", "enum"].contains(&before));
+
+        match braces.last() {
+            // File scope: a function's name before its `(`, a pointer's in
+            // `(*name)`, and any other name before what ends it.
+            None => {
+                let pointer = before == Some("*")
+                    && at >= 2
+                    && tokens[at - 2] == "("
+                    && next == Some(")")
+                    && parens == 1;
+
+                let named =
+                    parens == 0 && !tagged && matches!(next, Some("(" | ";" | "," | "=" | "["));
+
+                if named || pointer {
+                    add(token);
+                }
+            }
+            // An enum's constants, before `,`, `=` or the closing brace.
+            Some(true) if parens == 0 && matches!(next, Some("," | "=" | "}")) => add(token),
+            Some(_) => {}
+        }
+    }
+
+    found
+}
+
+/// `code`'s tokens, for `declared_names`: each name or number whole, and
+/// each other character but white space alone.
+fn c_tokens(code: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut chars = code.chars().peekable();
+
+    while let Some(c) = chars.next() {
+        if c.is_whitespace() {
+            continue;
+        }
+
+        let mut token = c.to_string();
+
+        if c.is_ascii_alphanumeric() || c == '_' {
+            while let Some(&next) = chars.peek() {
+                if !(next.is_ascii_alphanumeric() || next == '_') {
+                    break;
+                }
+
+                token.push(next);
+                chars.next();
+            }
+        }
+
+        tokens.push(token);
+    }
+
+    tokens
+}
+
+/// Where a declaration ending at `at` can start once preprocessor lines
+/// are left out: after the end of the last line starting with `#`.
+fn line_start_after_directive(code: &str, at: usize) -> usize {
+    let mut start = 0;
+    let mut line_start = 0;
+
+    for line in code[..at].split_inclusive('\n') {
+        if line.trim_start().starts_with('#') {
+            start = line_start + line.len();
+        }
+
+        line_start += line.len();
+    }
+
+    start.min(at)
+}
+
+/// `text` with each comment, string and character constant turned into
+/// spaces, keeping line breaks, so nothing in them reads as a name.
+fn without_comments(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+
+    let blank = |out: &mut Vec<u8>, byte: u8| out.push(if byte == b'\n' { b'\n' } else { b' ' });
+
+    while at < bytes.len() {
+        match (bytes[at], bytes.get(at + 1)) {
+            (b'/', Some(b'*')) => {
+                let end = text[at + 2..]
+                    .find("*/")
+                    .map_or(bytes.len(), |end| at + 2 + end + 2);
+
+                for &byte in &bytes[at..end] {
+                    blank(&mut out, byte);
+                }
+
+                at = end;
+            }
+            (b'/', Some(b'/')) => {
+                let end = text[at..].find('\n').map_or(bytes.len(), |end| at + end);
+                out.extend(std::iter::repeat_n(b' ', end - at));
+                at = end;
+            }
+            (quote @ (b'"' | b'\''), _) => {
+                let mut end = at + 1;
+
+                while end < bytes.len() && bytes[end] != quote && bytes[end] != b'\n' {
+                    end += if bytes[end] == b'\\' { 2 } else { 1 };
+                }
+
+                let end = (end + 1).min(bytes.len());
+
+                for &byte in &bytes[at..end] {
+                    blank(&mut out, byte);
+                }
+
+                at = end;
+            }
+            (byte, _) => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// The names in headers, found by a scan of their text.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The name of each function `header` declares.
+    fn names(header: &str) -> Vec<String> {
+        (declared_functions(header).into_iter())
+            .map(|declared| declared.name)
+            .collect()
+    }
+
+    #[test]
+    fn finds_prototypes_and_function_like_macros() {
+        let header = "#ifndef LAMP_H\n#define LAMP_H\n#include \"program.h\"\n\nlong lamp_light(long level);\nvoid lamp_dim (int level,\n    int fade);\n#define lamp_off() lamp_dim(0, 0)\n#endif\n";
+
+        assert_eq!(
+            names(header),
+            ["lamp_light", "lamp_dim", "lamp_off", "lamp_dim"]
+        );
+    }
+
+    #[test]
+    fn leaves_out_names_in_comments_and_strings() {
+        let header = "/* lamp_light(level) */\n// lamp_dim(level)\nconst char *lamp_name(void); /* \"x\" */\n#define LAMP \"lamp_glow(\"\n";
+
+        assert_eq!(names(header), ["lamp_name"]);
+    }
+
+    /// Every name a header declares at file scope, of each kind, and none
+    /// it only uses: parameters, fields, tags, values, a macro's body.
+    #[test]
+    fn finds_every_name_a_header_declares() {
+        let header = "#ifndef LAMP_H\n#define LAMP_H\n#include \"program.h\"\n\
+                      #define LAMP_MOST(a, b) \\\n    lamp_most(a, b)\n\
+                      /* long lamp_hidden; */\n\
+                      extern long lamp_level, lamp_levels[4];\n\
+                      static const int lamp_start = LAMP_DIM;\n\
+                      typedef long lamp_number;\n\
+                      typedef struct lamp_shade { int width; Shop_Item item; } lamp_shade;\n\
+                      struct lamp_tag;\n\
+                      typedef void (*lamp_handler)(int (*inner)(void), long level);\n\
+                      enum lamp_colour { lamp_Red, lamp_Green = lamp_Red + 2, lamp_Blue };\n\
+                      void lamp_light(const Shop_Item *item, long level);\n\
+                      static int lamp_inline(int x) { int lamp_inside = x; return lamp_called(x); }\n\
+                      #endif\n";
+
+        assert_eq!(
+            declared_names(header),
+            [
+                "LAMP_H",
+                "LAMP_MOST",
+                "lamp_level",
+                "lamp_levels",
+                "lamp_start",
+                "lamp_number",
+                "lamp_shade",
+                "lamp_handler",
+                "lamp_Red",
+                "lamp_Green",
+                "lamp_Blue",
+                "lamp_light",
+                "lamp_inline",
+            ]
+        );
+    }
+
+    #[test]
+    fn quotes_each_declaration_on_one_line() {
+        let header = "#include \"program.h\"\n\nvoid lamp_light(lamp_light_level level,\n    croft_int *out);\nlong lamp_dim( long level );\n";
+
+        let declared = declared_functions(header);
+
+        assert_eq!(
+            declared[0].declaration,
+            "void lamp_light(lamp_light_level level, croft_int *out)"
+        );
+        assert_eq!(declared[1].declaration, "long lamp_dim(long level)");
     }
 }

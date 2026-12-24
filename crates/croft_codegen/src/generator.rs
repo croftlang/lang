@@ -44,6 +44,8 @@ pub struct Generator<'a> {
     pub(crate) hashes: RefCell<(Vec<Type>, HashSet<Type>)>,
     /// Whether each function asked about may write its result in parts.
     pub(crate) made_in_parts: RefCell<HashMap<Resolved, bool>>,
+    /// Whether each function writes all of its result, worked out once.
+    pub(crate) fills_result: RefCell<HashMap<Resolved, bool>>,
     /// Types `debug` writes with a function of their own, and those
     /// functions' names.
     pub(crate) debugged: RefCell<(Vec<Type>, HashSet<String>)>,
@@ -77,6 +79,9 @@ pub struct Generator<'a> {
     /// Each call an adapter makes to native C, which its prototype is
     /// written from.
     pub(crate) natives: RefCell<Vec<NativeCall>>,
+    /// Each of Croft's own C names that met one the user's C declares, and
+    /// what the finished C calls it instead (see `program/own_names.rs`).
+    pub(crate) own_names: RefCell<std::collections::BTreeMap<String, String>>,
     /// What each function gives back, with the bounds of its
     /// strings worked out from its body. One that isn't here gives back
     /// its declared type.
@@ -149,6 +154,9 @@ pub struct Generator<'a> {
     /// error at the line that asks for it: a copy that large needs as
     /// much room again, which nothing in the source shows.
     pub(crate) large_copies: RefCell<Vec<TargetError>>,
+    /// Each string passed to a native whose most length isn't known, so
+    /// it can't be copied into a C string.
+    pub(crate) native_errors: RefCell<Vec<TargetError>>,
     /// Whether writing notes each value given to a field and what each
     /// function's body gives back, for size hints.
     pub(crate) observing: Cell<bool>,
@@ -247,6 +255,7 @@ impl<'a> Generator<'a> {
             copies: RefCell::default(),
             hashes: RefCell::default(),
             made_in_parts: RefCell::default(),
+            fills_result: RefCell::default(),
             debugged: RefCell::default(),
             sorts: RefCell::default(),
             checks: RefCell::default(),
@@ -259,6 +268,7 @@ impl<'a> Generator<'a> {
             long_texts: RefCell::default(),
             byte_sizes: RefCell::default(),
             natives: RefCell::default(),
+            own_names: RefCell::default(),
             results: RefCell::default(),
             constraint_copies: RefCell::default(),
             task_slots: target_config.tasks,
@@ -281,6 +291,7 @@ impl<'a> Generator<'a> {
             inferred_values: RefCell::default(),
             static_values: RefCell::default(),
             large_copies: RefCell::default(),
+            native_errors: RefCell::default(),
             observing: Cell::default(),
             observed: RefCell::default(),
         };

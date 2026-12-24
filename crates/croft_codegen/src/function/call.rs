@@ -6,15 +6,17 @@ use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
 use croft_syntax::ast::{Argument, Expr, ExprKind};
 
+use super::arguments::reads_from;
 use super::block::is_plain_read;
 use super::map::sets_nothing;
 use super::range::{narrowed, Span};
 use super::{Into, Writer};
-use crate::names::{c_name, c_parameter};
-use crate::program::natives::{NativeCall, NativeParameter};
+use crate::names::{c_name, c_parameter, c_string, LONGEST_C_STRING};
+use crate::program::natives::{marked, NativeCall};
 use crate::program::proven_ranges::{Knowable, CHECKED, KNOWN, PROVEN};
-use crate::types::bounds::{is_bytes, unbounded};
+use crate::types::bounds::{is_bytes, is_string, unbounded};
 use crate::types::width::{ranged_width, width_for, width_holds};
+use crate::TargetError;
 
 impl<'g, 'a> Writer<'g, 'a> {
     /// A call, giving back its value in `into` when it can be written there.
@@ -125,6 +127,18 @@ impl<'g, 'a> Writer<'g, 'a> {
         result: &Type,
         into: Into<'_>,
     ) -> String {
+        // One that writes all of its result needn't have it cleared first.
+        if self.gen.fills_result(found, result) {
+            let into = match self.gen.made_in_parts(found) {
+                true => into.filter(|(target, _)| {
+                    !passed.iter().any(|argument| reads_from(argument, target))
+                }),
+                false => into,
+            };
+
+            return self.call_to_fill(&name, passed, result, into);
+        }
+
         if self.gen.made_in_parts(found) {
             return self.call_to(&name, passed, result, into);
         }
@@ -360,8 +374,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.call_declared_to(found, passed, &result, into)
     }
 
-    /// `native zx_cls()`: arguments as Croft passes them, and a pointer for the
-    /// result when there is one. The prototype is written from the call.
+    /// `native screen_clear(color)`: a call to the C function of that name,
+    /// which the user's header declares, in plain C. Numbers, flags and
+    /// plain enums go as values, a string as a NUL-ended `const char *`,
+    /// `Bytes` as a `const unsigned char *`, and anything else as a pointer
+    /// to its `program.h` type.
     pub fn native(
         &mut self,
         function: &str,
@@ -373,6 +390,14 @@ impl<'g, 'a> Writer<'g, 'a> {
 
     /// A native call, as `native` writes it, giving back its result in
     /// `into` when that place has its C type.
+    ///
+    /// A `Unit` result is a plain call. A number, flag or plain enum is the
+    /// call's value (a flag is any number but 0). A string comes back as a
+    /// `const char *`, copied into the result up to its room, and `Bytes`
+    /// as many as C says it wrote into the room it's given. Anything else
+    /// is written through a last parameter `T *out`, then each record in
+    /// it is checked against its fields' constraints, unless the native is
+    /// one of the standard adapters'.
     pub fn native_into(
         &mut self,
         function: &str,
@@ -380,178 +405,316 @@ impl<'g, 'a> Writer<'g, 'a> {
         want: Option<&Type>,
         into: Into<'_>,
     ) -> String {
-        let mut passed = Vec::new();
-        let mut parameters = Vec::new();
-
-        for argument in arguments {
-            let ty = self.type_of(&argument.value, None);
-
-            if ty == Type::String {
-                parameters.push(other("croft_string_view"));
-                passed.push(self.view(&argument.value));
-                continue;
-            }
-
-            if is_bytes(&ty) {
-                parameters.push(other("croft_bytes_view"));
-                passed.push(self.bytes_view(&argument.value));
-                continue;
-            }
-
-            // A whole number with a `Range` is given in a type that holds
-            // it, which C converts it to as it's passed. Its `Range` was
-            // checked where it was made, so none is cut short.
-            if ty == Type::Int {
-                parameters.push(NativeParameter::Whole {
-                    range: self.written_range(&argument.value),
-                    name: argument_name(argument),
-                });
-                passed.push(self.value(&argument.value, &Type::Int));
-                continue;
-            }
-
-            // A map, set or option whose written type sizes what it holds is
-            // passed as it's kept: std.http's natives take its header maps,
-            // whose values the target's `header_length` sizes.
-            let (c, kept) = self.eval(&argument.value, Some(&ty));
-            let ty = match kept {
-                Type::Map(..) | Type::Set(_) | Type::Option(_)
-                    if unbounded(&kept) == unbounded(&ty) =>
-                {
-                    kept.clone()
-                }
-                _ => ty,
-            };
-            let c = self.convert(c, &kept, &ty);
-            let c_type = self.gen.c_type(&ty);
-
-            parameters.push(NativeParameter::Other(if self.gen.is_scalar(&ty) {
-                c_type
-            } else {
-                format!("const {c_type} *")
-            }));
-
-            passed.push(self.pass(c, &ty));
-        }
-
-        if let Some(wanted) = want.filter(|want| gives_bytes(want)) {
-            return self.native_bytes(function, (passed, parameters), wanted, into);
-        }
-
-        // Native C always writes a full string or list, whatever size is
-        // wanted, but `Bytes` in the size wanted, as `Files.read(path, most)`
-        // has room for the most any call asks for.
-        let result = want.map_or(Type::Unit, full_keeping_bytes);
-        parameters.push(NativeParameter::Other(format!(
-            "{} *",
-            self.gen.c_type(&result)
-        )));
+        let passed: Vec<String> = (arguments.iter())
+            .map(|argument| self.native_argument(function, argument))
+            .collect();
 
         self.gen.natives.borrow_mut().push(NativeCall {
             name: function.to_string(),
-            parameters,
         });
 
-        self.call_to(function, passed, &result, into)
+        let standard = is_standard_native(function);
+        let gave = self.native_gave(function);
+
+        // Marked until the C is finished, so it's never taken for one of
+        // Croft's own functions of the same name.
+        let marked = marked(function);
+        let function = marked.as_str();
+
+        let want = want.cloned().unwrap_or(Type::Unit);
+
+        if self.gen.canonical(&want) == Type::Unit {
+            self.line(format!("{function}({});", passed.join(", ")));
+            return "0".to_string();
+        }
+
+        if is_string(&want) {
+            return self.native_string(function, passed, &want, into);
+        }
+
+        if is_bytes(&want) {
+            return self.native_bytes(function, passed, &want, into);
+        }
+
+        if self.gen.is_scalar(&want) {
+            let call = format!("{function}({})", passed.join(", "));
+
+            let value = match self.gen.canonical(&want) {
+                Type::Bool => format!("({call} != 0)"),
+                Type::Named(_) => format!("({}) {call}", self.gen.c_type(&want)),
+                _ => call,
+            };
+
+            let place = self.place_for(&want, into);
+            self.line(format!("{place} = {value};"));
+
+            // A plain enum can come back as any number its C type holds.
+            if !standard {
+                self.check_from_native(&place, &want, &gave);
+            }
+
+            return place;
+        }
+
+        // Anything else is written through a pointer to its program.h type,
+        // in the size wanted, and checked once the user's C has written it,
+        // since it can break any constraint a record in it has. The
+        // standard adapters' C is Croft's own, tested with the runtime.
+        let place = self.call_to(function, passed, &want, into);
+
+        if !standard {
+            self.check_from_native(&place, &want, &gave);
+        }
+
+        place
     }
 
-    /// A native giving back `Bytes`, alone or in a `Result`: it is given a
-    /// `croft_bytes_writer` for them, so they go straight into `wanted`'s
-    /// size, however large, and then the `Result` without them, if any.
-    fn native_bytes(
-        &mut self,
-        function: &str,
-        (mut passed, mut parameters): (Vec<String>, Vec<NativeParameter>),
-        wanted: &Type,
-        into: Into<'_>,
-    ) -> String {
-        let wanted = self.gen.owned_type(wanted);
-        let temp = self.place_for(&wanted, into);
-        let writer = self.raw_variable("writer", "croft_bytes_writer");
+    /// How a check of what native `function` gave back starts its
+    /// message: `lamp: \`native lamp_light\` gave back`.
+    fn native_gave(&self, function: &str) -> String {
+        let call = format!("`native {function}` gave back");
 
-        let bytes = match &wanted {
-            Type::Result(..) => format!("{temp}.value"),
-            _ => temp.clone(),
+        match self.label.is_empty() {
+            true => call,
+            false => format!("{}: {call}", self.label),
+        }
+    }
+
+    /// One argument as native C takes it.
+    fn native_argument(&mut self, function: &str, argument: &Argument) -> String {
+        let value = &argument.value;
+        let ty = self.type_of(value, None);
+
+        if ty == Type::String {
+            return self.c_string(function, value);
+        }
+
+        if is_bytes(&ty) {
+            return self.c_bytes(value);
+        }
+
+        if self.gen.is_scalar(&ty) {
+            return self.value(value, &ty);
+        }
+
+        // A map, set or option whose written type sizes what it holds is
+        // passed as it's kept: std.http's natives take its header maps,
+        // whose values the target's `header_length` sizes.
+        let (c, kept) = self.eval(value, Some(&ty));
+        let ty = match kept {
+            Type::Map(..) | Type::Set(_) | Type::Option(_)
+                if unbounded(&kept) == unbounded(&ty) =>
+            {
+                kept.clone()
+            }
+            _ => ty,
+        };
+        let c = self.convert(c, &kept, &ty);
+
+        self.pass(c, &ty)
+    }
+
+    /// A string as C takes it: a NUL-ended `const char *`. A literal is
+    /// passed as it's written. Any other string is copied into a buffer of
+    /// its most length and one more, with a NUL after it. A string whose
+    /// most length Croft can't tell is an error asking for a `Length`.
+    fn c_string(&mut self, function: &str, value: &Expr) -> String {
+        if let ExprKind::String(text) = &value.kind {
+            if text.len() <= LONGEST_C_STRING && !text.contains('\0') {
+                return c_string(text);
+            }
+        }
+
+        let (c, ty) = self.bounded_view(value);
+
+        // A parameter borrows the caller's string, so only its `Length`
+        // says how long it can be. Any other string is kept in a type
+        // with room for its most.
+        let most = match (self.views.contains(&c), ty) {
+            (true, _) if self.string_lengths.contains_key(&c) => self.string_lengths[&c],
+            (_, Type::Text(most) | Type::Borrowed(most)) => i64::from(most),
+            (false, _) => self.gen.bound(&Type::String),
+            (true, _) => {
+                self.no_length(function, value);
+                return "\"\"".to_string();
+            }
         };
 
-        self.line(format!(
-            "croft_bytes_writer_to(CROFT_BYTES_OUT({bytes}), &{writer});"
-        ));
+        let text = self.plain_view(c);
+        let copy = self.array_variable("s", "char", &(most + 1).to_string());
 
-        parameters.push(other("croft_bytes_writer *"));
-        passed.push(format!("&{writer}"));
+        self.line(format!("memcpy({copy}, {text}.text, {text}.length);"));
+        self.line(format!("{copy}[{text}.length] = '\\0';"));
 
-        let outcome = match &wanted {
-            Type::Result(_, error) => Some(Type::result(Type::Unit, (**error).clone())),
+        copy
+    }
+
+    /// `c`, a string, as something read twice without working it out again:
+    /// itself when it's a plain read, or else a view of it kept first.
+    fn plain_view(&mut self, c: String) -> String {
+        if is_plain_read(&c) {
+            return c;
+        }
+
+        let view = self.raw_variable("v", "croft_string_view");
+        self.line(format!("{view} = {c};"));
+
+        view
+    }
+
+    /// `Bytes` as C takes them: a `const unsigned char *` to their first
+    /// value. The user passes how many there are. A string's `to_bytes()`
+    /// is passed as the string's own characters, with no copy.
+    fn c_bytes(&mut self, value: &Expr) -> String {
+        if let ExprKind::Call(callee, arguments) = &value.kind {
+            if let ExprKind::Field(receiver, method) = &callee.kind {
+                let is_text = self.type_of(receiver, None) == Type::String;
+
+                if method.name == "to_bytes" && arguments.is_empty() && is_text {
+                    let view = self.view(receiver);
+                    let text = self.plain_view(view);
+
+                    return format!("(const unsigned char *) {text}.text");
+                }
+            }
+        }
+
+        let (c, _) = self.bytes_place(value);
+
+        let bytes = match is_plain_read(&c) {
+            true => c,
+            false => {
+                let view = self.raw_variable("b", "croft_bytes_view");
+                self.line(format!("{view} = {};", self.bytes_view_of(&c)));
+                view
+            }
+        };
+
+        format!("{bytes}.items")
+    }
+
+    /// The error for a string passed to `native` whose most length isn't
+    /// known, which asks for a `Length` on the port's parameter when it's
+    /// one, or on a `let`.
+    fn no_length(&mut self, function: &str, value: &Expr) {
+        let named = match &value.kind {
+            ExprKind::Name(name) => Some(name.clone()),
             _ => None,
         };
 
-        let done = outcome.as_ref().map(|outcome| {
-            let done = self.temp(outcome);
-            parameters.push(NativeParameter::Other(format!(
-                "{} *",
-                self.gen.c_type(outcome)
-            )));
-            passed.push(format!("&{done}"));
-            done
+        let parameter = named.as_ref().filter(|name| {
+            self.gen.facts.meaning(value.id) == Some(&Meaning::Local)
+                && (self.lookup(name)).is_some_and(|(c, _)| c == c_parameter(name))
         });
 
-        self.line(format!("{function}({});", passed.join(", ")));
+        let message = match (parameter, &self.port) {
+            (Some(name), Some(port)) => format!(
+                "`{name}` is passed to `native {function}` as a C string, so Croft needs its most length to copy it: write `{name}: String & Length(0, 64)` on the port `{port}`"
+            ),
+            (Some(name), None) => format!(
+                "`{name}` is passed to `native {function}` as a C string, so Croft needs its most length to copy it: write `{name}: String & Length(0, 64)`"
+            ),
+            (None, _) => {
+                let what = match &named {
+                    Some(name) => format!("`{name}`"),
+                    None => "This string".to_string(),
+                };
 
-        self.gen.natives.borrow_mut().push(NativeCall {
-            name: function.to_string(),
-            parameters,
-        });
-
-        let Some(done) = done else {
-            return temp;
+                format!(
+                    "{what} is passed to `native {function}` as a C string, so Croft needs its most length to copy it: give it a `Length` first, such as `let text: String & Length(0, 64) = ...`, and pass that"
+                )
+            }
         };
 
-        self.line(format!("{temp}.ok = {done}.ok;"));
-        self.line(format!("{temp}.error = {done}.error;"));
+        self.gen.native_errors.borrow_mut().push(TargetError {
+            message,
+            span: Some(value.span),
+        });
+    }
 
-        temp
+    /// A native giving back a string: C returns a `const char *`, which is
+    /// copied into the result, cut at the room the result has. A NULL
+    /// pointer gives the empty string.
+    fn native_string(
+        &mut self,
+        function: &str,
+        passed: Vec<String>,
+        want: &Type,
+        into: Into<'_>,
+    ) -> String {
+        let place = self.place_for(want, into);
+        let text = self.raw_variable("s", "const char *");
+        let length = self.raw_variable("n", "size_t");
+
+        self.line(format!("{text} = {function}({});", passed.join(", ")));
+        self.line(format!("{length} = {text} == 0 ? 0 : strlen({text});"));
+        self.line(format!("if ({length} > sizeof ({place}.text)) {{"));
+        self.line(format!("    {length} = sizeof ({place}.text);"));
+        self.line("}");
+        self.line(format!("if ({length} > 0) {{"));
+        self.line(format!("    memcpy({place}.text, {text}, {length});"));
+        self.line("}");
+        self.line(format!("{place}.length = (croft_length) {length};"));
+
+        place
+    }
+
+    /// A native giving back `Bytes`: C is given where they go and the room
+    /// there as its last two parameters, `unsigned char *out, long room`,
+    /// and gives back how many it wrote. A count below 0 gives none, and
+    /// one past the room gives as many as there's room for.
+    fn native_bytes(
+        &mut self,
+        function: &str,
+        mut passed: Vec<String>,
+        want: &Type,
+        into: Into<'_>,
+    ) -> String {
+        let place = self.place_for(want, into);
+        let count = self.raw_variable("n", "long");
+        let sized = format!("(long) sizeof ({place}.items)");
+
+        // Bytes a `Length` from a parameter keeps get only that much room,
+        // so the count, cut at the room, keeps to the `Length` too.
+        let room = match self.bytes_room.take() {
+            Some(most) => {
+                let room = self.raw_variable("room", "long");
+                self.line(format!(
+                    "{room} = {most} < {sized} ? (long) {most} : {sized};"
+                ));
+                room
+            }
+            None => sized,
+        };
+
+        passed.push(format!("{place}.items"));
+        passed.push(room.clone());
+
+        self.line(format!("{count} = {function}({});", passed.join(", ")));
+        self.line(format!("if ({count} < 0) {{"));
+        self.line(format!("    {count} = 0;"));
+        self.line(format!("}} else if ({count} > {room}) {{"));
+        self.line(format!("    {count} = {room};"));
+        self.line("}");
+        self.line(format!("{place}.length = (croft_length) {count};"));
+
+        place
     }
 }
 
-/// The name a native's argument gives the C type of its parameter: the one
-/// written before it, `x: ...`, or else the name it reads, the `x` of `x`
-/// or of `position.x`. Anything else has none.
-fn argument_name(argument: &Argument) -> Option<String> {
-    if let Some(name) = &argument.name {
-        return Some(name.name.clone());
-    }
-
-    match &argument.value.kind {
-        ExprKind::Name(name) => Some(name.clone()),
-        ExprKind::Field(_, field) => Some(field.name.clone()),
-        _ => None,
-    }
-}
-
-/// A native's parameter of the C type `c_type`.
-fn other(c_type: &str) -> NativeParameter {
-    NativeParameter::Other(c_type.to_string())
-}
-
-/// `ty` with every string and list full, as `unbounded` makes it, but each
-/// `Bytes` in the size it has.
-fn full_keeping_bytes(ty: &Type) -> Type {
-    match ty {
-        Type::SizedBytes(_) | Type::Bytes => ty.clone(),
-        Type::Option(item) => Type::option(full_keeping_bytes(item)),
-        Type::Result(value, error) => {
-            Type::result(full_keeping_bytes(value), full_keeping_bytes(error))
-        }
-        other => unbounded(other),
-    }
-}
-
-/// Whether a native giving back `ty` writes `Bytes`: `Bytes` itself, or a
-/// `Result` of them.
+/// Whether a native giving back `ty` writes `Bytes`.
 pub fn gives_bytes(ty: &Type) -> bool {
-    match ty {
-        Type::Result(value, _) => is_bytes(value),
-        ty => is_bytes(ty),
-    }
+    is_bytes(ty)
+}
+
+/// Whether `name` is a native of the standard adapters, which their own
+/// header declares: Croft's own C, such as `croft_time_today`.
+fn is_standard_native(name: &str) -> bool {
+    (croft_std::CONTEXTS.iter())
+        .flat_map(|context| context.adapters)
+        .any(|adapter| {
+            croft_analysis::native::declared_names(adapter.h)
+                .iter()
+                .any(|declared| declared == name)
+        })
 }

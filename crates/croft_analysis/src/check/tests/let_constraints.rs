@@ -154,7 +154,57 @@ fn a_let_length_must_be_known_when_compiling() {
     assert_error(
         &service(body),
         "the `Length` of `items` must be known when the program is compiled, since it says \
+         how much room to keep: use a number or a constant. It can name the parameter `extra` \
+         only in an adapter whose result has `Length(0, extra)` too, and then `items` gets as \
+         much room as the result",
+    );
+}
+
+/// A `Length` naming a value only known while running, and no parameter,
+/// gets the message with nothing about parameters.
+#[test]
+fn a_let_length_naming_a_value_says_nothing_of_parameters() {
+    let body = "let most = extra + 1\nlet items: List<Int> & Length(0, most) = []\nitems.length()";
+
+    assert_error(
+        &service(body),
+        "the `Length` of `items` must be known when the program is compiled, since it says \
          how much room to keep: use a number or a constant",
+    );
+}
+
+/// A port reading up to `most` bytes, with an adapter whose `let` takes
+/// `length`, a `Length` written on it: `{length}`.
+fn reading(length: &str) -> String {
+    format!(
+        "module files\n\
+         @export\n@port\n\
+         fn read(most: Int & Range(1, 512), skip: Int & Range(0, 9)): Bytes & Length(0, most)\n\
+         module native_files\n\
+         @adapter(files.read, native: \"files.c\")\n\
+         fn read(most: Int & Range(1, 512), skip: Int & Range(0, 9)): Bytes & Length(0, most) {{\n\
+         let data: Bytes & Length(0, {length}) = native files_read(most, skip)\n\
+         data\n\
+         }}\n"
+    )
+}
+
+/// A `let` may take its `Length` from the parameter the adapter's own
+/// result `Length` names, and is kept in the result's room.
+#[test]
+fn a_let_length_may_name_the_parameter_the_result_names() {
+    assert_eq!(errors(&reading("most")), Vec::<String>::new());
+}
+
+/// Any other parameter is still an error, which says when one is allowed.
+#[test]
+fn a_let_length_may_name_no_other_parameter() {
+    assert_error(
+        &reading("skip"),
+        "the `Length` of `data` must be known when the program is compiled, since it says \
+         how much room to keep: use a number or a constant. It can name the parameter `skip` \
+         only in an adapter whose result has `Length(0, skip)` too, and then `data` gets as \
+         much room as the result",
     );
 }
 

@@ -1,0 +1,18 @@
+module native_lamp
+
+import { Bulb, Light } from lamp
+
+@adapter(lamp.light, native: "natives.c")
+fn light(mode: Int & Range(0, 3)): Light {
+  native lamp_light(mode)
+}
+
+@adapter(lamp.bulb, native: "natives.c")
+fn bulb(mode: Int & Range(0, 3)): Bulb {
+  native lamp_bulb(mode)
+}
+
+@adapter(lamp.dial, native: "natives.c")
+fn dial(): Light {
+  native lamp_dial()
+}

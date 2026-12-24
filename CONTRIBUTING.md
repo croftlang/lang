@@ -152,6 +152,11 @@ cargo test -p croft_codegen
 The `croft_codegen` tests generate C for small programs, build it with `cc` in
 strict C89 mode with every warning as an error, and run it.
 
+A test program that calls C keeps it beside its Croft, as `natives.c`, with
+a `natives.h` declaring each native in plain C, as the glossary's Native
+section shows. The run tests copy both beside the generated C. The C must
+build on gcc, clang, zsdcc and cc65 in C89 with `-pedantic`.
+
 ```sh
 # Build that C with AddressSanitizer and UndefinedBehaviorSanitizer too.
 CROFT_SANITIZE=1 ASAN_OPTIONS=detect_leaks=0 cargo test -p croft_codegen
