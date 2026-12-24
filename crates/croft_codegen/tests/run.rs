@@ -9488,3 +9488,22 @@ fn keeps_croft_names_clear_of_the_natives() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// Single-value types made with the call form, `Line(text)`, from strings,
+/// `Bytes`, lists of strings and records longer than a plain `String` or
+/// `Bytes` has room for, keep the whole value, as the brace form does:
+/// the call writes it straight into the type's `value`, never through a
+/// temporary of the plain type's size.
+#[test]
+fn makes_single_value_types_in_their_own_room() {
+    run_program("single_value_calls");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/single_value_calls");
+    let output = generate(&source, "test", "single_value_calls_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("the program");
+
+    assert!(!program.contains("longer than 32 characters"), "{program}");
+    assert!(!program.contains("croft_string t"), "{program}");
+
+    fs::remove_dir_all(output).ok();
+}

@@ -1,0 +1,104 @@
+// Single-value types made with the call form, `Line(text)`, each holding
+// more than the 32 characters a plain `String` has room for. The call
+// writes its value straight into the type's own `value`, in the room it
+// has there, as `Line { value: text }` does, so none of them is cut on
+// the way. Enum variants, `Some` and `Ok` hold the same long values.
+module made
+
+import { to_bytes } from std.text
+
+error WrongAnswer
+
+struct Line: String & Length(0, 120)
+
+struct Blob: Bytes & Length(0, 80)
+
+struct Lines: List<String & Length(0, 60)> & Length(0, 3)
+
+struct Note {
+  title: String & Length(0, 70)
+}
+
+struct Boxed: Note
+
+struct Score: Int & Range(0, 999)
+
+enum Message {
+  Ping(token: String & Length(0, 90))
+  Quit
+}
+
+fn check(ok: Bool): Result<Unit, WrongAnswer> {
+  if ok {
+    Ok(Unit)
+  }
+  Err(WrongAnswer)
+}
+
+fn token_of(message: Message): String & Length(0, 90) {
+  match message {
+    Ping(token) -> token
+    Quit -> ""
+  }
+}
+
+fn long_line(): String & Length(0, 120) {
+  "a line given back by a function, longer than thirty two characters"
+}
+
+fn wrapped(text: String & Length(0, 120)): Line {
+  Line(text)
+}
+
+fn maybe(line: Line): Option<Line> {
+  Some(line)
+}
+
+fn okay(line: Line): Result<Line, WrongAnswer> {
+  Ok(line)
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  let text: String & Length(0, 120) = "look under well and look under cart, and then a good deal more"
+  let line = Line(text)
+  check(line.value == text && line.value.length() == 62)?
+
+  let called = Line(long_line())
+  check(called.value.length() == 66)?
+
+  let passed = wrapped(text)
+  check(passed.value == text)?
+
+  let blob = Blob(text.to_bytes())
+  check(blob.value.length() == 62)?
+
+  let bytes = text.to_bytes()
+  let named = Blob(bytes)
+  check(named.value.length() == 62)?
+
+  let part: String & Length(0, 60) = "a string that is longer than thirty two characters"
+  let parts: List<String & Length(0, 60)> & Length(0, 3) = [part, part]
+  let lines = Lines(parts)
+  check(lines.value.length() == 2 && lines.value.get(1).unwrap_or("") == part)?
+
+  let note = Note { title: "a title that runs well past thirty two characters" }
+  let boxed = Boxed(note)
+  check(boxed.value.title.length() == 49)?
+
+  let score = Score(120 + parts.length())
+  check(score.value == 122)?
+
+  let token: String & Length(0, 90) = "a token that runs well past the thirty two characters"
+  check(token_of(Message.Ping(token: token)) == token)?
+
+  check(maybe(Line(text)).unwrap_or(Line("")).value == text)?
+  check(okay(Line(text)).unwrap_or(Line("")).value == text)?
+
+  let held: Option<Line> = Some(Line(text))
+  check(held.unwrap_or(Line("")).value.length() == 62)?
+
+  let kept: Result<Line, WrongAnswer> = Ok(Line(text))
+  check(kept.unwrap_or(Line("")).value.length() == 62)?
+
+  Ok(Unit)
+}
