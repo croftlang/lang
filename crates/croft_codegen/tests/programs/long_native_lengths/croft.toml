@@ -1,0 +1,11 @@
+[package]
+name = "long_native_lengths"
+
+# Lengths in 16 bits, as on the 8-bit machines, where a length past 32767
+# doesn't fit an `int`.
+[target.test]
+main = "letters.run"
+max_length = 65535
+
+[target.test.adapters]
+letters.told = "native_letters.told"
