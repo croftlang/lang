@@ -480,22 +480,34 @@ fn reports_an_adapter_table_of_machines_only() {
 /// checked in a folder holding `screen.c` and, when there's one, a
 /// `screen.h` holding `header`.
 fn screen_natives(name: &str, header: Option<&str>, body: &str) -> Vec<String> {
+    screen_natives_giving(name, header, body, "Result<Int, Missing>")
+}
+
+/// `screen_natives`, with the port `score` and its adapter giving back
+/// `result`.
+fn screen_natives_giving(
+    name: &str,
+    header: Option<&str>,
+    body: &str,
+    result: &str,
+) -> Vec<String> {
     let root = folder(name, &["platform/screen.c"]);
 
     if let Some(header) = header {
         fs::write(root.join("platform/screen.h"), header).unwrap();
     }
 
-    let game =
+    let game = format!(
         "module game\n\n@export\nerror Missing\n\n@export\n@port\nfn wide(a: Int, b: Int)\n\n\
-                @export\n@port\nfn title()\n\n@export\n@port\nfn score(): Result<Int, Missing>\n\n\
-                @io\nfn main() {\n  wide(1, 2)\n  title()\n  let given = score()\n}\n";
+         @export\n@port\nfn title()\n\n@export\n@port\nfn score(): {result}\n\n\
+         @io\nfn main() {{\n  wide(1, 2)\n  title()\n  let given = score()\n}}\n"
+    );
 
     let adapters = format!(
         "module spectrum\n\nimport {{ Missing }} from game\n\n\
          @adapter(game.wide, native: \"../platform/screen.c\")\nfn wide(a: Int, b: Int) {{ native screen_wide(a, b) }}\n\n\
          @adapter(game.title, native: \"../platform/screen.c\")\nfn title() {{ native screen_title(\"Sam\") }}\n\n\
-         @adapter(game.score, native: \"../platform/screen.c\")\nfn score(): Result<Int, Missing> {{\n{body}\n}}\n"
+         @adapter(game.score, native: \"../platform/screen.c\")\nfn score(): {result} {{\n{body}\n}}\n"
     );
 
     let toml = "[package]\nname = \"game\"\n\n[target.zx]\nmain = \"game.main\"\n\n\
@@ -504,7 +516,7 @@ fn screen_natives(name: &str, header: Option<&str>, body: &str) -> Vec<String> {
     let errors = check_at(
         Some(&root),
         &[
-            ("game/game.croft", game),
+            ("game/game.croft", &game),
             ("game/spectrum.croft", &adapters),
         ],
         toml,
@@ -575,6 +587,17 @@ fn reports_a_result_from_a_native() {
     assert_eq!(
         screen_natives("result", Some(SCREEN_H), "  native screen_score()"),
         ["`native screen_score` can't give back `Result<Int, Missing>`: C gives back a plain value, and the adapter's body makes the `Result` from it, such as `let value: Int = native screen_score()` followed by `Ok(value)`"]
+    );
+}
+
+/// A `Result<Unit, _>` straight from `native` is an error whose example
+/// keeps C's answer in a `let` and makes the `Result` from it, rather than
+/// calling C and giving back `Ok(Unit)` whatever it said.
+#[test]
+fn reports_a_unit_result_from_a_native_keeping_c_s_answer() {
+    assert_eq!(
+        screen_natives_giving("unit_result", Some(SCREEN_H), "  native screen_score()", "Result<Unit, Missing>"),
+        ["`native screen_score` can't give back `Result<Unit, Missing>`: C gives back a plain value, and the adapter's body makes the `Result` from it. Have C give back a number that says how it went, such as `let code: Int = native screen_score()`, then give back `Ok(Unit)` when `code` says it worked and `Err` with a `Missing` when it didn't"]
     );
 }
 

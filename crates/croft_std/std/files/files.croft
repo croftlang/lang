@@ -24,8 +24,8 @@ error FileError {
   ..Unreadable
 }
 
-// A file `Files.open` opened, to read in parts with `Files.read_from`
-// until `Files.close` lets it go.
+// A file `open` opened, to read in parts with `read_from` until
+// `close` lets it go.
 @export
 struct File {
   id: Int
@@ -34,7 +34,7 @@ struct File {
 // The whole file, of at most `most` bytes: one any longer fails
 // with `NoRoom`. `most` must be known when the program is compiled,
 // since the result keeps room for that many, such as
-// `Files.read(path, 4096)`.
+// `read(path, 4096)`.
 @export
 @port
 fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, most)
@@ -43,7 +43,7 @@ fn read(path: String, most: Int & Range(1, 65535)): Result<Bytes, FileError> & L
 // fewer when the file ends first, and none when `offset` is at or
 // past its end. `length` must be known when the program is
 // compiled, since the result keeps room for that many, such as
-// `Files.read_part(path, offset, 512)`.
+// `read_part(path, offset, 512)`.
 @export
 @port
 fn read_part(path: String, offset: Int & Range(0, 2147483647), length: Int & Range(1, 65535)): Result<Bytes, FileError> & Length(0, length)
