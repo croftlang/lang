@@ -1,0 +1,8 @@
+module native_letters
+
+import { to_bytes } from std.text
+
+@adapter(letters.told, native: "natives.c")
+fn told(text: String & Length(0, 40000)): Int {
+  native told_length(text.to_bytes(), text.length())
+}

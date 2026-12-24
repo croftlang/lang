@@ -488,6 +488,24 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.raw_variable("index", "croft_length")
     }
 
+    /// The type that says how long `text`, a view of a string kept as
+    /// `held`, can be. A parameter's view is as long as its `Length` lets
+    /// it be. A string with no size of its own can be any string the
+    /// program has, so it's as long as the longest of them.
+    pub(super) fn text_held(&self, text: &str, held: Type) -> Type {
+        if let Some(most) = self.string_lengths.get(text) {
+            return Type::Text(*most as u32);
+        }
+
+        match held {
+            Type::String => {
+                let longest = self.gen.longest_text().max(self.gen.bound(&Type::String));
+                Type::Text(longest as u32)
+            }
+            held => held,
+        }
+    }
+
     /// The length of a string, list, map or `Bytes` as a number. It is read
     /// as an `int` when every length it can be fits one.
     pub fn length_of(&self, c: &str, ty: &Type) -> String {

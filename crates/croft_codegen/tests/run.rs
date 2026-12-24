@@ -9040,6 +9040,57 @@ fn keeps_a_native_result_in_the_room_of_its_place() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A string whose `Length` lets it be longer than an `int` holds where
+/// `int` has 16 bits has its length read as a `croft_int`, both where
+/// Croft compares it and where it's passed to a native, so 33000 letters
+/// don't reach C or a comparison below 0 on zsdcc or cc65. On those
+/// compilers `(int) 33000` is -32536, so the C is checked here, and the
+/// desktop run shows the answers stay the same.
+#[test]
+fn reads_a_long_string_length_whole_where_int_has_16_bits() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/long_native_lengths");
+    let output = generate(&source, "test", "long_native_lengths");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    assert!(
+        program.contains(
+            "told_length((const unsigned char *) p_text.text, ((croft_int) p_text.length))"
+        ),
+        "{program}"
+    );
+    assert!(!program.contains("((int) CROFT_VIEW("), "{program}");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "33000 letters\nC was told 33000\n"
+    );
+    assert!(ran.status.success());
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A record C fills through `T *out`, on its own or in a list, is checked
 /// against its fields' constraints once C has written it, as any value from
 /// outside is, however deep the field and whatever C type keeps it. With no

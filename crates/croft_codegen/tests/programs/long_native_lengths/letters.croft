@@ -1,0 +1,24 @@
+// A string longer than an `int` counts where `int` has 16 bits: its length
+// is read whole, compared whole and passed to C whole.
+module letters
+
+import { print } from std.console
+
+@export
+@port
+fn told(text: String & Length(0, 40000)): Int
+
+@export
+fn run() {
+  let mut letters: String & Length(0, 40000) = ""
+
+  loop (let n: Int & Range(1, 33000)) {
+    letters = letters + "a"
+  }
+
+  if letters.length() > 32767 {
+    print("{letters.length()} letters")
+  }
+
+  print("C was told {told(letters)}")
+}
