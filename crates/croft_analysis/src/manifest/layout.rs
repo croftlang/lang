@@ -115,6 +115,40 @@ pub fn compiler_layout(cc: Option<&str>) -> (Option<String>, Option<Layout>) {
     (Some(name.to_string()), named_layout(name))
 }
 
+/// The assembler a target's `cc` runs on the assembly files it's given,
+/// as far as Croft can tell from the compiler's name, which decides the
+/// syntax `USES_FILE` is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Assembler {
+    /// cc65's, which `cl65` runs: `CROFT_USES_beep_now = 1`.
+    Ca65,
+    /// The GNU assembler, or Clang's, which takes the same lines, run by
+    /// gcc, clang and cross-compilers such as `m68k-atari-mint-gcc`:
+    /// `.set CROFT_USES_beep_now, 1`.
+    Gas,
+    /// z88dk's, which `zcc` runs: `DEFC CROFT_USES_beep_now = 1`.
+    Z80asm,
+}
+
+/// The assembler the compiler a target's `cc` names runs, or `None` when
+/// Croft doesn't know the compiler. No `cc` means the host's own `cc`,
+/// which runs gas or Clang's assembler.
+pub fn assembler(cc: Option<&str>) -> Option<Assembler> {
+    let Some(cc) = cc else {
+        return Some(Assembler::Gas);
+    };
+
+    let words: Vec<&str> = cc.split_whitespace().collect();
+    let name = base_name(words.get(compiler_word(&words)?)?);
+
+    match name {
+        "cl65" => Some(Assembler::Ca65),
+        "zcc" => Some(Assembler::Z80asm),
+        _ if is_host_compiler(name) || cross_triple(name).is_some() => Some(Assembler::Gas),
+        _ => None,
+    }
+}
+
 /// Whether the compiler a target's `cc` names builds programs for this
 /// machine: no `cc`, or a host compiler such as `cc`, `gcc-13` or `clang`
 /// run directly, not in a container and not asked to build for another
@@ -232,14 +266,18 @@ fn named_layout(name: &str) -> Option<Layout> {
         return Some(Layout::Z80);
     }
 
-    let triple = ["-gcc", "-clang", "-cc"].iter().find_map(|suffix| {
+    machine_layout(cross_triple(name)?)
+}
+
+/// The machine a cross-compiler's name starts with, `m68k-atari-mint` in
+/// `m68k-atari-mint-gcc`, perhaps with a version after it.
+fn cross_triple(name: &str) -> Option<&str> {
+    ["-gcc", "-clang", "-cc"].iter().find_map(|suffix| {
         let (triple, version) = name.rsplit_once(suffix)?;
         let is_version = version.is_empty() || version.starts_with('-');
 
         is_version.then_some(triple)
-    })?;
-
-    machine_layout(triple)
+    })
 }
 
 /// How the machine a target triple starts with lays out memory, such as

@@ -8280,6 +8280,58 @@ fn gives_natives_plain_enums_as_numbers() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A target that builds assembly gets `croft_uses.inc` beside the C, naming
+/// the natives the program calls in its assembler's syntax, and one that
+/// builds none gets no uses file. The desktop's adapter calls the same
+/// natives in C.
+#[test]
+fn writes_the_uses_file_for_a_target_that_builds_assembly() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/assembly_natives");
+
+    for (target, line) in [
+        ("sim6502", "CROFT_USES_add_seven = 1"),
+        ("z80", "DEFC CROFT_USES_add_seven = 1"),
+    ] {
+        let output = generate(&source, target, &format!("assembly_natives_{target}"));
+        let uses = fs::read_to_string(output.join("croft_uses.inc")).unwrap();
+
+        assert!(uses.ends_with(&format!("\n{line}\n")), "{target}: {uses}");
+        assert!(!uses.contains("silence"), "{target}: {uses}");
+
+        fs::remove_dir_all(output).ok();
+    }
+
+    let output = generate(&source, "test", "assembly_natives_test");
+    assert!(!output.join("croft_uses.inc").exists());
+
+    if !has_c_compiler() {
+        fs::remove_dir_all(output).ok();
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "12\n");
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// program.h defines `CROFT_USES_` and a native's name for each native the
 /// program calls, and none for one that only an unused adapter operation
 /// calls, though it still declares both. natives.c wraps each native in

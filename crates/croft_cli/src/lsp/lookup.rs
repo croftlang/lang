@@ -151,9 +151,9 @@ pub fn find_at(state: &ProjectState, id: SourceId, line: u32, column: u32) -> Op
         return Some(Found::Member(member));
     }
 
-    // A path in `native:`, quotes and all.
+    // A path in `native:` or `assembly:`, quotes and all.
     let native = (facts.adapter_c.values())
-        .flat_map(|c| &c.native)
+        .flat_map(|c| c.native.iter().chain(&c.assembly))
         .find(|file| {
             covers(
                 file.written.span,
@@ -981,8 +981,13 @@ fn describe_native(file: &NativeFile) -> String {
         None => "the project's folder".to_string(),
     };
 
+    let language = match croft_analysis::native::is_assembly(&file.path) {
+        true => "assembly",
+        false => "C",
+    };
+
     format!(
-        "```\n{shown}\n```\n\nThe C file `{}` from {from}. A target that takes this adapter builds it, with every `.h` beside it.",
+        "```\n{shown}\n```\n\nThe {language} file `{}` from {from}. A target that takes this adapter builds it, with every `.h` beside it.",
         file.path
     )
 }

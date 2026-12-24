@@ -1,8 +1,9 @@
 //! The C an adapter names in its decorator, `@adapter(engine.screen_clear,
-//! native: ["../platform/desktop.c"], libraries: ["sdl3"])`, and the C a
-//! target builds: that of every adapter it takes, each file and library
-//! once. An adapter a target doesn't take builds nothing there, so a
-//! Spectrum build never sees a desktop's SDL files.
+//! native: ["../platform/desktop.c"], libraries: ["sdl3"])`, with any
+//! assembly it names in `assembly:`, and what a target builds: that of
+//! every adapter it takes, each file and library once. An adapter a target
+//! doesn't take builds nothing there, so a Spectrum build never sees a
+//! desktop's SDL files.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,16 +12,17 @@ use croft_syntax::ast::Identifier;
 
 use crate::program::Program;
 
-/// The C files an adapter's `native:` names and the C libraries its
-/// `libraries:` names.
+/// The C files an adapter's `native:` names, the assembly files its
+/// `assembly:` names and the C libraries its `libraries:` names.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AdapterC {
     pub native: Vec<NativeFile>,
+    pub assembly: Vec<NativeFile>,
     /// Each library by the name the linker uses, such as `sdl3`.
     pub libraries: Vec<String>,
 }
 
-/// One C file an adapter names.
+/// One C or assembly file an adapter names.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NativeFile {
     /// Its path from the folder of the program or package the adapter is
@@ -49,13 +51,15 @@ pub struct TargetC {
     /// Each file once, in the order of the ports the target fills, then the
     /// order each decorator writes them.
     pub native: Vec<NativeFile>,
+    /// Each assembly file once, in the same order.
+    pub assembly: Vec<NativeFile>,
     /// Each library once, in the same order.
     pub libraries: Vec<String>,
 }
 
 impl Program {
-    /// The C files and libraries `target` builds: those of every adapter
-    /// `croft check` bound to a port on it.
+    /// The C files, assembly files and libraries `target` builds: those of
+    /// every adapter `croft check` bound to a port on it.
     pub fn target_c(&self, target: &str) -> TargetC {
         let mut c = TargetC::default();
 
@@ -68,14 +72,8 @@ impl Program {
                 continue;
             };
 
-            for file in &named.native {
-                let built = (c.native.iter())
-                    .any(|other| other.path == file.path && other.package == file.package);
-
-                if !built {
-                    c.native.push(file.clone());
-                }
-            }
+            add_files(&mut c.native, &named.native);
+            add_files(&mut c.assembly, &named.assembly);
 
             for library in &named.libraries {
                 if !c.libraries.contains(library) {
@@ -88,9 +86,33 @@ impl Program {
     }
 }
 
-/// A header Croft copies beside the C files a target builds: every `.h` in
-/// the folder of each of them. program.c includes each one, so the natives
-/// the adapters call are declared by the user's own headers.
+/// Adds each of `files` to `built` that isn't there already.
+fn add_files(built: &mut Vec<NativeFile>, files: &[NativeFile]) {
+    for file in files {
+        let there =
+            (built.iter()).any(|other| other.path == file.path && other.package == file.package);
+
+        if !there {
+            built.push(file.clone());
+        }
+    }
+}
+
+/// The endings of the assembly files `assembly:` takes: those every
+/// compiler driver Croft supports hands to its assembler, ca65 through
+/// `cl65`, z80asm through `zcc` and gas through gcc and clang.
+pub const ASSEMBLY_ENDINGS: [&str; 3] = [".s", ".S", ".asm"];
+
+/// Whether `path` ends in one of `ASSEMBLY_ENDINGS`.
+pub fn is_assembly(path: &str) -> bool {
+    ASSEMBLY_ENDINGS.iter().any(|ending| path.ends_with(ending))
+}
+
+/// A header Croft copies beside the C and assembly files a target builds:
+/// every `.h` in the folder of each of them. program.c includes each one
+/// that declares a native the program calls, so the natives the adapters
+/// call are declared by the user's own headers. An include file, an `.inc`
+/// in one of those folders, is copied the same way but never included.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NativeHeader {
     /// The header on this machine.
@@ -117,10 +139,26 @@ impl NativeHeader {
 
 impl Program {
     /// The headers `target` copies beside the generated C: those in the
-    /// folder of each C file it builds, each folder once, in the order
-    /// `target_c` gives the files, each folder's headers sorted by name.
+    /// folder of each C or assembly file it builds, each folder once, in
+    /// the order `target_c` gives the files, C first, each folder's
+    /// headers sorted by name.
     pub fn target_headers(&self, target: &str) -> Vec<NativeHeader> {
-        headers_beside(&self.target_c(target).native)
+        headers_beside(&self.target_files(target))
+    }
+
+    /// The include files `target` copies beside the generated C: every
+    /// `.inc` in the folder of each C or assembly file it builds, in the
+    /// order `target_headers` gives headers. They're copied for the
+    /// assembly to include, and program.c never includes them.
+    pub fn target_include_files(&self, target: &str) -> Vec<NativeHeader> {
+        files_beside(&self.target_files(target), "inc")
+    }
+
+    /// Every C file `target` builds, then every assembly file.
+    fn target_files(&self, target: &str) -> Vec<NativeFile> {
+        let c = self.target_c(target);
+
+        (c.native.into_iter()).chain(c.assembly).collect()
     }
 }
 
@@ -128,6 +166,13 @@ impl Program {
 /// each folder once, in the order of the files, each folder's headers
 /// sorted by name.
 pub fn headers_beside(files: &[NativeFile]) -> Vec<NativeHeader> {
+    files_beside(files, "h")
+}
+
+/// Every file ending in `.<ending>` in the folder of each of `files` that's
+/// on this machine, each folder once, in the order of the files, each
+/// folder's sorted by name.
+fn files_beside(files: &[NativeFile], ending: &str) -> Vec<NativeHeader> {
     let mut folders: Vec<(PathBuf, Option<String>)> = Vec::new();
 
     for file in files {
@@ -147,7 +192,7 @@ pub fn headers_beside(files: &[NativeFile]) -> Vec<NativeHeader> {
 
     (folders.into_iter())
         .flat_map(|(folder, package)| {
-            (headers_in(&folder).into_iter()).map(move |path| NativeHeader {
+            (files_in(&folder, ending).into_iter()).map(move |path| NativeHeader {
                 path,
                 package: package.clone(),
             })
@@ -157,13 +202,19 @@ pub fn headers_beside(files: &[NativeFile]) -> Vec<NativeHeader> {
 
 /// Every `.h` file in `folder`, sorted, or none when it can't be read.
 pub fn headers_in(folder: &Path) -> Vec<PathBuf> {
+    files_in(folder, "h")
+}
+
+/// Every file ending in `.<ending>` in `folder`, sorted, or none when it
+/// can't be read.
+fn files_in(folder: &Path, ending: &str) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
 
     let mut headers: Vec<PathBuf> = (entries.filter_map(Result::ok))
         .map(|entry| entry.path())
-        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == "h"))
+        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == ending))
         .collect();
 
     headers.sort();

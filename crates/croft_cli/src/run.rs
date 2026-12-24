@@ -51,8 +51,14 @@ pub fn run(arguments: &[String]) -> Result<i32, String> {
         build_objects(&compiler, &output, &libraries, &output.native, false)?;
     }
 
+    if !output.assembly.is_empty() {
+        assemble(&compiler, &output)?;
+    }
+
     let file_name = format!("{}{}", output.name, env::consts::EXE_SUFFIX);
-    let sources = output.sources.iter().chain(&output.native);
+    let sources = (output.sources.iter())
+        .chain(&output.native)
+        .chain(&output.assembly);
     let mut link: Vec<String> = sources.map(|source| quoted(&object(source))).collect();
     link.push("-o".to_string());
     link.push(quoted(&file_name));
@@ -161,6 +167,17 @@ fn build_objects(
     run_compiler(compiler, output, &build).map_err(|error| error + &libraries.note(&output.target))
 }
 
+/// Assembles the assembly files in the output folder to object files
+/// beside them, with the target's `cc`, which hands each to its machine's
+/// assembler. None of C's options go with them, as they mean nothing to an
+/// assembler.
+fn assemble(compiler: &str, output: &Output) -> Result<(), String> {
+    let mut build = vec!["-c".to_string()];
+    build.extend(output.assembly.iter().map(|file| quoted(file)));
+
+    run_compiler(compiler, output, &build)
+}
+
 /// Runs one step of the build, the compiler then `arguments`, through the
 /// shell so a target's `cc` can hold options of its own. Fails when the
 /// compiler does.
@@ -180,7 +197,8 @@ fn run_compiler(compiler: &str, output: &Output, arguments: &[String]) -> Result
     Ok(())
 }
 
-/// The object file the compiler writes for a C file: `program.c` gives `program.o`.
+/// The object file the compiler writes for a C or assembly file:
+/// `program.c` gives `program.o`, and `beep.s` gives `beep.o`.
 fn object(source: &str) -> String {
     Path::new(source)
         .with_extension("o")

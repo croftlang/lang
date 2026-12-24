@@ -308,7 +308,7 @@ impl Parser {
             } else if let Some(first) = named.first() {
                 let message = match ADAPTER_ARGUMENTS.contains(&first.name.name.as_str()) {
                     true => format!(
-                        "`@{}` takes no arguments: only `@adapter` takes `native:` and `libraries:`",
+                        "`@{}` takes no arguments: only `@adapter` takes `native:`, `assembly:` and `libraries:`",
                         name.name
                     ),
                     false => format!("`@{}` takes no arguments", name.name),
@@ -946,11 +946,11 @@ fn misplaced_extern(
 }
 
 /// The named arguments `@adapter` takes after its port.
-const ADAPTER_ARGUMENTS: [&str; 2] = ["native", "libraries"];
+const ADAPTER_ARGUMENTS: [&str; 3] = ["native", "assembly", "libraries"];
 
 /// The error for the named arguments of `@adapter(port, ...)`, if any is
-/// wrong: each is `native:` or `libraries:`, written once, holding a
-/// string or a list of strings. `port` is the port it names, for the
+/// wrong: each is `native:`, `assembly:` or `libraries:`, written once,
+/// holding a string or a list of strings. `port` is the port it names, for the
 /// examples.
 fn adapter_c_error(port: &Expr, named: &[NamedArgument]) -> Option<Diagnostic> {
     let port = port.text();
@@ -961,7 +961,8 @@ fn adapter_c_error(port: &Expr, named: &[NamedArgument]) -> Option<Diagnostic> {
         if !ADAPTER_ARGUMENTS.contains(&name) {
             let message = format!(
                 "`@adapter` has no `{name}:`: it takes the port it fills, then `native:` for its C \
-                 files and `libraries:` for the C libraries they call, as in \
+                 files, `assembly:` for its assembly files and `libraries:` for the C libraries \
+                 they call, as in \
                  `@adapter({port}, native: [\"desktop.c\"], libraries: [\"sdl3\"])`"
             );
 
@@ -971,6 +972,7 @@ fn adapter_c_error(port: &Expr, named: &[NamedArgument]) -> Option<Diagnostic> {
         if named[..at].iter().any(|earlier| earlier.name.name == name) {
             let example = match name {
                 "native" => "put every file in one list, as in `native: [\"a.c\", \"b.c\"]`",
+                "assembly" => "put every file in one list, as in `assembly: [\"a.s\", \"b.s\"]`",
                 _ => "put every library in one list, as in `libraries: [\"sdl3\", \"m\"]`",
             };
 
@@ -984,6 +986,10 @@ fn adapter_c_error(port: &Expr, named: &[NamedArgument]) -> Option<Diagnostic> {
                 "native" => {
                     "`native:` takes a file's path in quotes, or a list of them, such as \
                              `native: \"desktop.c\"` or `native: [\"desktop.c\", \"art.c\"]`"
+                }
+                "assembly" => {
+                    "`assembly:` takes a file's path in quotes, or a list of them, such as \
+                     `assembly: \"beep.s\"` or `assembly: [\"cells.s\", \"map.s\"]`"
                 }
                 _ => {
                     "`libraries:` takes a C library's name in quotes, or a list of them, such as \

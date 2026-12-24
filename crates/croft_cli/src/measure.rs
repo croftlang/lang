@@ -43,6 +43,7 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
                 .sources
                 .iter()
                 .chain(&output.native)
+                .chain(&output.assembly)
                 .map(|file| quoted(file)),
         )
         .collect();

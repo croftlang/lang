@@ -1350,6 +1350,19 @@ native the program calls. So a desktop header that includes `<SDL.h>` can
 sit beside a Spectrum's C without stopping the Spectrum's build. A header
 beside the C declares the natives the adapter calls (see Native).
 
+An adapter names its assembly files with `assembly:` the same way, such as
+`@adapter(screen.draw_map, native: "c64.c", assembly: ["c64_cells.s",
+"c64_map.s"])`, and can name only `assembly:`. Each file ends in `.s`, `.S`
+or `.asm`, with the paths and names `native:` takes, and none can share its
+name without the ending with a C file the target builds, since both would
+build to one object file. A `.c` in `assembly:` is an error that says to put
+it in `native:`, and a `.s` in `native:` one that says to put it in
+`assembly:`. A target copies the assembly of the adapters it takes beside
+its C, and `croft run` and `croft size` hand it to the target's `cc`, which
+assembles it. Every `.h` and `.inc` beside an assembly file is copied as a
+header beside C is, and a header there can declare a native the assembly
+defines. Croft doesn't read the assembly.
+
 An adapter's body calls C with plain values and makes the port's result
 from what C gives back. C can't give back a `Result` or an `Option`, so an
 adapter that fills one asks C how it went and makes it in Croft:
@@ -1489,8 +1502,17 @@ keeps its C name whatever a header declares.
 functions are left out. Native C can wrap a native in `#ifdef` with it, so
 programs that never call it don't carry its code. Native C includes
 `program.h` when it needs Croft's types, such as a record's struct. The C
-that defines a native is in a file the adapter names with `native:`, which a
+that defines a native is in a file the adapter names with `native:` or `assembly:`, which a
 target builds when it takes that adapter.
+
+A target that builds assembly also gets `croft_uses.inc` beside its C,
+setting `CROFT_USES_` and the native's name to 1 for each native the program
+calls, in the syntax of the assembler its `cc` runs: `CROFT_USES_x = 1` for
+ca65 (`cl65`), `.set CROFT_USES_x, 1` for gas (gcc, clang, cross-compilers
+such as `m68k-atari-mint-gcc`, or no `cc`), and `DEFC CROFT_USES_x = 1` for
+z80asm (`zcc`). An assembly file includes it and wraps a routine in
+`.ifdef` or `IFDEF`. A `cc` Croft can't tell the assembler of gets no uses
+file.
 
 ### Source file
 A file of Croft code, ending in `.croft`, or in `.cro` on machines whose file
