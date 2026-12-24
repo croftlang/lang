@@ -59,6 +59,7 @@ use croft_analysis::manifest::Processes;
 use croft_analysis::native::{declared_functions, declared_names};
 use croft_analysis::Type;
 
+use crate::program::proven_ranges::{CHECKED, KNOWN, PROVEN};
 use crate::{GeneratedFile, Generator, TargetError};
 
 /// The runtime header, `croft.h`.
@@ -110,18 +111,8 @@ impl<'a> Generator<'a> {
             return Err(too_long);
         }
 
-        self.ranges_broken.borrow_mut().clear();
-        self.inferred_values.borrow_mut().clear();
-        self.static_values.borrow_mut().clear();
-        self.large_copies.borrow_mut().clear();
-        self.native_errors.borrow_mut().clear();
-
-        // Which functions make their result in parts depends on sizes,
-        // which are settled now.
-        self.made_in_parts.borrow_mut().clear();
-        self.proven_ranges.borrow_mut().clear();
-        self.checked_calls.borrow_mut().clear();
-        self.entry_points.borrow_mut().clear();
+        self.forget_written();
+        self.find_kept_operations();
 
         let mut prototypes = Vec::new();
         let (defines, globals, mut init) = self.constants();
@@ -410,6 +401,61 @@ impl<'a> Generator<'a> {
         self.adapters(&mut prototypes);
         self.main_function();
         self.constraint_copies(&mut prototypes);
+    }
+
+    /// Forgets what writing the program's C noted along the way, so it can
+    /// be written again from the start, now sizes are settled.
+    fn forget_written(&self) {
+        self.ranges_broken.borrow_mut().clear();
+        self.inferred_values.borrow_mut().clear();
+        self.static_values.borrow_mut().clear();
+        self.large_copies.borrow_mut().clear();
+        self.native_errors.borrow_mut().clear();
+
+        // Which functions make their result in parts depends on sizes,
+        // which are settled now.
+        self.made_in_parts.borrow_mut().clear();
+        self.proven_ranges.borrow_mut().clear();
+        self.checked_calls.borrow_mut().clear();
+        self.entry_points.borrow_mut().clear();
+    }
+
+    /// Works out which adapter operations some call leaves something to
+    /// check, so their function is kept for it, by writing the program's
+    /// functions once and throwing that C away. A call counts only when
+    /// the C function it's written in is one the finished program keeps.
+    /// Every call to one of those operations then calls its function (see
+    /// `kept_operations`).
+    fn find_kept_operations(&self) {
+        let saved = self.save_state();
+        let mut prototypes = Vec::new();
+
+        self.kept_operations.borrow_mut().clear();
+        self.checked_operations.borrow_mut().clear();
+
+        let (_, globals, init) = self.constants();
+        let functions = self.functions(&mut prototypes);
+        let adapters = self.adapters(&mut prototypes);
+        let main = self.main_function();
+        self.constraint_copies(&mut prototypes);
+
+        self.restore_state(&saved);
+        self.forget_written();
+
+        // A call renamed for the ranges it proves is to the same function.
+        let mut source = [globals, init, functions, adapters, main].concat();
+
+        for renamed in [PROVEN, KNOWN, CHECKED] {
+            source = source.replace(renamed, "");
+        }
+
+        let (_, left_out) = unused::without_unused(&source, &[]);
+        let checked = self.checked_operations.take();
+
+        *self.kept_operations.borrow_mut() = (checked.into_iter())
+            .filter(|(_, written_in)| !left_out.contains(written_in))
+            .map(|(operation, _)| operation)
+            .collect();
     }
 
     /// The C for standard adapters this target binds, kept in `croft_std`

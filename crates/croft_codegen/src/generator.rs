@@ -46,6 +46,15 @@ pub struct Generator<'a> {
     pub(crate) made_in_parts: RefCell<HashMap<Resolved, bool>>,
     /// Whether each function writes all of its result, worked out once.
     pub(crate) fills_result: RefCell<HashMap<Resolved, bool>>,
+    /// Each adapter operation, by adapter and operation name, that a call
+    /// written so far leaves something to check, with the C name of the
+    /// function the call is written in.
+    pub(crate) checked_operations: RefCell<Vec<((Resolved, String), String)>>,
+    /// The operations `checked_operations` held once the program's
+    /// functions were written the first time. Every call to one of them
+    /// calls its function, rather than having the function's `native`
+    /// call written in its place.
+    pub(crate) kept_operations: RefCell<HashSet<(Resolved, String)>>,
     /// Types `debug` writes with a function of their own, and those
     /// functions' names.
     pub(crate) debugged: RefCell<(Vec<Type>, HashSet<String>)>,
@@ -256,6 +265,8 @@ impl<'a> Generator<'a> {
             hashes: RefCell::default(),
             made_in_parts: RefCell::default(),
             fills_result: RefCell::default(),
+            checked_operations: RefCell::default(),
+            kept_operations: RefCell::default(),
             debugged: RefCell::default(),
             sorts: RefCell::default(),
             checks: RefCell::default(),
