@@ -4,7 +4,7 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
+use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind, FieldValue, Identifier};
 
 use super::arguments::reads_from;
 use super::block::is_plain_read;
@@ -303,28 +303,20 @@ impl<'g, 'a> Writer<'g, 'a> {
         ty: &Type,
         into: Into<'_>,
     ) -> String {
+        // `Line(text)` is made as `Line { value: text }` is: its value is
+        // written straight into `value`, in the room the field has there.
         if found.kind == SymbolKind::Value {
-            let inner = self
-                .gen
-                .model
-                .single_value_inner(ty)
-                .unwrap_or(Type::Unknown);
+            let fields: Vec<FieldValue> = (arguments.first().into_iter())
+                .map(|argument| FieldValue {
+                    name: Identifier {
+                        name: "value".to_string(),
+                        span: argument.value.span,
+                    },
+                    value: Some(argument.value.clone()),
+                })
+                .collect();
 
-            let given = arguments.first().map(|argument| &argument.value);
-
-            // What a native gives back is written straight into the value
-            // it goes in, cut at the room there, as a field's is.
-            if let (Some(value), Some(field)) = (given, self.single_value_field(ty)) {
-                if self.native_room(value, &field).is_some() {
-                    let temp = self.temp(ty);
-                    self.native_in(&format!("{temp}.value"), value, &field);
-                    self.check_made_fields(&temp, ty, &[("value", given)]);
-                    return temp;
-                }
-            }
-
-            let value = given.map_or("0".to_string(), |value| self.value(value, &inner));
-            return self.wrap_single_value(value, ty, given);
+            return self.record(ty, &fields);
         }
 
         let parameters = self.gen.parameters_of(found);
@@ -529,16 +521,6 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.note_evaluated(value, &room);
 
         Some(c)
-    }
-
-    /// The size a single-value type `ty` keeps its value in, when it's a
-    /// string or `Bytes` with a size of its own.
-    fn single_value_field(&self, ty: &Type) -> Option<Type> {
-        let Type::Named(named) = ty else {
-            return None;
-        };
-
-        self.gen.own_size(named, "value")
     }
 
     /// How a check of what native `function` gave back starts its
