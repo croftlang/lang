@@ -406,7 +406,8 @@ other uses of that type: `struct Pence: Int & Range(0, 2_000_000)`. Made
 with `Pence(1200)`, or a literal where a `Pence` is expected, and read with
 `fare.value`. It has none of the operators of the type it holds, so
 `Pence(fare.value * 2)` makes a new one, and its constraints are checked
-there.
+there. `Line(text)` makes the same value as `Line { value: text }`: the
+string goes straight into `value`, with the room its own `Length` gives it.
 
 ### Copy
 A struct with some of its fields changed, written in braces with `..` and

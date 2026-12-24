@@ -1,0 +1,5 @@
+[package]
+name = "single_value_calls"
+
+[target.test]
+main = "made.run"
