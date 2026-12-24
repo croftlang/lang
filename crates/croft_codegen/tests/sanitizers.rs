@@ -137,6 +137,11 @@ fn build_and_run(source: &Path) -> Result<(), String> {
         fs::copy(&path, output.join(path.file_name().unwrap())).unwrap();
     }
 
+    // The natives' headers go beside them, as `croft compile` copies them.
+    for header in program.target_headers(&name) {
+        fs::copy(&header.path, output.join(header.copy_name(&program))).unwrap();
+    }
+
     let mut arguments: Vec<String> = fs::read_dir(&output)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
