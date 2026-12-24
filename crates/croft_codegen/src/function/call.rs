@@ -4,7 +4,7 @@
 use croft_analysis::symbols::SymbolKind;
 use croft_analysis::types::Resolved;
 use croft_analysis::{Meaning, Type};
-use croft_syntax::ast::{Argument, Expr, ExprKind};
+use croft_syntax::ast::{Argument, ConstraintUse, Expr, ExprKind};
 
 use super::arguments::reads_from;
 use super::block::is_plain_read;
@@ -311,6 +311,18 @@ impl<'g, 'a> Writer<'g, 'a> {
                 .unwrap_or(Type::Unknown);
 
             let given = arguments.first().map(|argument| &argument.value);
+
+            // What a native gives back is written straight into the value
+            // it goes in, cut at the room there, as a field's is.
+            if let (Some(value), Some(field)) = (given, self.single_value_field(ty)) {
+                if self.native_room(value, &field).is_some() {
+                    let temp = self.temp(ty);
+                    self.native_in(&format!("{temp}.value"), value, &field);
+                    self.check_made_fields(&temp, ty, &[("value", given)]);
+                    return temp;
+                }
+            }
+
             let value = given.map_or("0".to_string(), |value| self.value(value, &inner));
             return self.wrap_single_value(value, ty, given);
         }
@@ -467,6 +479,66 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         place
+    }
+
+    /// The type a native's string or `Bytes` result is made in when it's
+    /// written into a place of type `place`. What C gives back has no size
+    /// of its own, so it gets the room of the place, and is cut there as a
+    /// result is. A place with no size of its own, or any other value, has
+    /// none, and the value is made as it would be anywhere.
+    pub(super) fn native_room(&self, value: &Expr, place: &Type) -> Option<Type> {
+        if !matches!(value.kind, ExprKind::Native(..)) {
+            return None;
+        }
+
+        match self.gen.owned_type(place) {
+            room @ (Type::Text(_) | Type::SizedBytes(_)) => Some(room),
+            _ => None,
+        }
+    }
+
+    /// The room a native's string or `Bytes` result gets in a `let` of
+    /// type `ty` with `constraints`: the size its `Length` gives it.
+    pub(super) fn native_let_room(
+        &self,
+        value: &Expr,
+        constraints: &[ConstraintUse],
+        ty: &Type,
+    ) -> Option<Type> {
+        if !matches!(ty, Type::String | Type::Bytes) {
+            return None;
+        }
+
+        let sized = (self.gen).parameter_type(&self.context, ty.clone(), constraints);
+
+        self.native_room(value, &sized)
+    }
+
+    /// Writes `value`, a native giving back a string or `Bytes`, straight
+    /// into `place`, of type `ty`, which nothing reads yet, cut at the room
+    /// there. Gives back where the value is: `place`, or a temporary of the
+    /// same room when `place` has another C type.
+    pub(super) fn native_in(&mut self, place: &str, value: &Expr, ty: &Type) -> Option<String> {
+        let room = self.native_room(value, ty)?;
+
+        let ExprKind::Native(function, arguments) = &value.kind else {
+            return None;
+        };
+
+        let c = self.native_into(&function.name, arguments, Some(&room), Some((place, ty)));
+        self.note_evaluated(value, &room);
+
+        Some(c)
+    }
+
+    /// The size a single-value type `ty` keeps its value in, when it's a
+    /// string or `Bytes` with a size of its own.
+    fn single_value_field(&self, ty: &Type) -> Option<Type> {
+        let Type::Named(named) = ty else {
+            return None;
+        };
+
+        self.gen.own_size(named, "value")
     }
 
     /// How a check of what native `function` gave back starts its

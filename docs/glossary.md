@@ -1446,8 +1446,11 @@ string early, so a native that must see every byte takes
 `path.to_bytes(), path.length()` instead, as `std.files`'s natives do. `Bytes`
 come as their first byte, and the adapter passes how many there are itself:
 `native shelf_sum(data, data.length())`. A string C gives back is copied up
-to the port result's `Length` and cut there, and a NULL pointer gives the
-empty string. C gives back `Bytes` by writing up to `room` of them at `out`.
+to the `Length` of the place it goes, and cut there: the port's result, or a
+`let`, an argument, a field, `Some`, `Ok` or a list item with a `Length` of
+its own, as in `let line: String & Length(0, 120) = native read_line()`. A
+NULL pointer gives the empty string. C gives back `Bytes` by writing up to
+`room` of them at `out`, and `room` is that place's `Length` too.
 A record C writes at `out`, on its own or in a list, set or map, is checked
 against its fields' constraints once C has written it, as any value from
 outside the program is, so C that breaks a field's `Range` stops the

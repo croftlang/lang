@@ -80,6 +80,12 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         match want {
             Some(want) if has_unknown(&ty) => want.clone(),
+            // A native's string or `Bytes`, alone or in `Some`, `Ok` or a
+            // list, has no size of its own, so it's made in the room of the
+            // place it's written into.
+            Some(want) if unbounded(want) == unbounded(&ty) && self.holds_native(value) => {
+                want.clone()
+            }
             Some(want)
                 if matches!(value.kind, ExprKind::Map(_) | ExprKind::List(_))
                     && matches!(want, Type::Map(..) | Type::Set(_))
@@ -88,6 +94,26 @@ impl<'g, 'a> Writer<'g, 'a> {
                 want.clone()
             }
             _ => ty,
+        }
+    }
+
+    /// Whether `value` is a native call, or `Some`, `Ok` or a list literal
+    /// holding one.
+    fn holds_native(&self, value: &Expr) -> bool {
+        match &value.kind {
+            ExprKind::Native(..) => true,
+            ExprKind::List(items) => items.iter().any(|item| self.holds_native(item)),
+            ExprKind::Call(_, arguments) => {
+                let wraps = matches!(
+                    self.gen.facts.meaning(value.id),
+                    Some(Meaning::Builtin(name)) if name == "Some" || name == "Ok"
+                );
+
+                wraps
+                    && (arguments.first())
+                        .is_some_and(|argument| self.holds_native(&argument.value))
+            }
+            _ => false,
         }
     }
 

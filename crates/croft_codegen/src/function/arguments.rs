@@ -288,6 +288,17 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// A string or `Bytes` argument as a view, and the bounded type of what
     /// it borrows.
     fn view_and_type(&mut self, value: &Expr, ty: &Type) -> (String, Type) {
+        // What a native gives back is made in the room of the parameter's
+        // `Length`, since it has no size of its own.
+        if let Some(room) = self.native_room(value, ty) {
+            let (c, bounded) = self.eval(value, Some(&room));
+
+            return match is_string(ty) {
+                true => (self.view_of(&c), bounded),
+                false => (self.bytes_view_of(&c), bounded),
+            };
+        }
+
         if is_string(ty) {
             return self.bounded_view(value);
         }

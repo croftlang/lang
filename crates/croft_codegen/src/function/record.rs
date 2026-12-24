@@ -150,7 +150,19 @@ impl<'g, 'a> Writer<'g, 'a> {
                 ));
             }
 
+            // The room of the field, which a native's string or `Bytes`
+            // is made in.
+            let sized = kept_in_own_size
+                .clone()
+                .unwrap_or_else(|| field_type.clone());
+
             let value = self.growing_into(length, |writer| match &given.value {
+                // What a native gives back is written straight into the
+                // field, cut at the room it has.
+                Some(value) if writer.native_room(value, &sized).is_some() => {
+                    let c = writer.native_in(&place, value, &sized);
+                    c.filter(|c| c != &place)
+                }
                 // Text turned into bytes no longer than the field holds is
                 // written straight into it.
                 Some(value)
@@ -345,6 +357,18 @@ impl<'g, 'a> Writer<'g, 'a> {
         for ((name, field_type), value) in info.fields.iter().zip(values) {
             let Some(value) = value else { continue };
             let place = format!("{prefix}.{}", c_field(name));
+
+            // What a native gives back is written straight into a string
+            // or `Bytes` field with a size of its own, cut at the room it has.
+            if self.native_room(value, field_type).is_some() {
+                self.native_in(&place, value, field_type);
+
+                if !is_error {
+                    self.observe_field(owner, name, field_type, Some(value), value.span);
+                }
+
+                continue;
+            }
 
             // A string kept in its own size is checked, by name, to fit.
             if let Type::Text(capacity) = field_type {
