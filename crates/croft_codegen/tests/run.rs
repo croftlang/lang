@@ -8995,6 +8995,51 @@ fn copies_a_native_string_into_a_result_with_its_own_length() {
     fs::remove_dir_all(output).ok();
 }
 
+/// What a native gives back, held in a place with a `Length` of its own,
+/// gets that place's room: a `let`, one set later, an argument, a field, a
+/// copy's field, a single-value type, a variant's field, `Some`, `Ok` and a
+/// list item. C's 110-character line
+/// is longer than the shared string and `Bytes`, so a place kept in either
+/// shows it cut short. One longer than the place's `Length` is cut there,
+/// as it is in a result.
+#[test]
+fn keeps_a_native_result_in_the_room_of_its_place() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_lengths");
+    let output = generate(&source, "test", "native_lengths");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    let line = "look under well and look under cart, and then a good deal more than that, so it runs past a hundred characters";
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        format!("{line}\n110 bytes\n{line}\nlook under\n{line}\n110\n110 bytes\n110 110 bytes\n110 110 bytes\n110\n110\n110\n110\n")
+    );
+    assert!(ran.status.success());
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A record C fills through `T *out`, on its own or in a list, is checked
 /// against its fields' constraints once C has written it, as any value from
 /// outside is, however deep the field and whatever C type keeps it. With no

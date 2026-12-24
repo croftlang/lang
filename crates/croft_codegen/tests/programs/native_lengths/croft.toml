@@ -1,0 +1,8 @@
+[package]
+name = "native_lengths"
+
+[target.test]
+main = "pages.run"
+
+[target.test.adapters]
+pages."*" = "native_pages.*"
