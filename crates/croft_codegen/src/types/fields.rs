@@ -304,8 +304,9 @@ impl<'a> Generator<'a> {
         evaluate(self.program, &self.model, context, high)
     }
 
-    /// The variants of an enum. A string field with a `Length` shorter than
-    /// every other string is kept in its own size, as on a value. Errors
+    /// The variants of an enum. A string, `Bytes` or list field with a
+    /// `Length` is kept in its own size, as on a value, and so are the
+    /// items, keys and values its written type gives a `Length`. Errors
     /// keep full strings.
     pub fn variants(&self, named: &Resolved) -> Vec<VariantInfo> {
         let mut variants = self.model.variants(named);
@@ -332,7 +333,12 @@ impl<'a> Generator<'a> {
                     continue;
                 };
 
-                *ty = self.parameter_type(&declared.context, ty.clone(), &field.constraints);
+                *ty = self.written_parameter_type(
+                    &declared.context,
+                    ty.clone(),
+                    &field.constraints,
+                    Some(&field.ty),
+                );
             }
         }
 
