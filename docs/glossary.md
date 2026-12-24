@@ -1367,6 +1367,9 @@ fn open(path: String): Result<File, FileError> {
 An adapter whose body is one `native` call, passing numbers, flags, enums,
 records and literal strings and giving back no string or `Bytes`, is
 written in C where its port is called, so it costs no function of its own.
+When some call leaves it something to check, such as a column that may be
+past its `Range`, its function is kept for that call, and then every call
+calls the function rather than writing the `native` call again.
 
 An adapter counts as `@io` without writing it, and keeps anything it needs
 between calls in [module state](#module-state). Each target says which

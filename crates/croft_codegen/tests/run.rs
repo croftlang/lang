@@ -9326,6 +9326,81 @@ fn asks_for_the_length_of_a_string_passed_to_native() {
     fs::remove_dir_all(folder).ok();
 }
 
+/// An adapter whose body is one `native` call is written where its port is
+/// called only while no call leaves it anything to check. `label` has a
+/// call whose column it has to check, so its function is kept, and its
+/// other call, whose column is known, calls the function too rather than
+/// taking its string apart and reading its paint's fields again. `mark` is
+/// never left anything to check, so both of its calls are written in place.
+#[test]
+fn calls_an_adapter_kept_for_a_check_at_every_call() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/kept_adapters");
+    let output = generate(&source, "test", "kept_adapters");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let start = program.find("void labels_run(").expect("run");
+    let end = program[start..].find("\n}\n").expect("its end");
+    let run = &program[start..start + end];
+
+    assert!(
+        run.contains(
+            "native_labels_label(1, croft_string_view_from(\"Start\", 5), &labels_PLAIN, &t);"
+        ),
+        "{run}"
+    );
+    assert_eq!(run.matches("native_labels_label(").count(), 2, "{run}");
+    assert!(!run.contains("show_label("), "{run}");
+    assert_eq!(run.matches("show_mark(").count(), 2, "{run}");
+    assert!(!program.contains("void native_labels_mark("), "{program}");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .args(["a", "b", "c"])
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "label 1 Start 1 0\nmark 2 1 0\nlabel 30 Given 1 0\nmark 3 1 0\n"
+    );
+    assert!(ran.status.success());
+
+    let past = std::process::Command::new(output.join("program"))
+        .args(["a", "b", "c", "d"])
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&past.stdout),
+        "label 1 Start 1 0\nmark 2 1 0\n"
+    );
+    assert!(
+        String::from_utf8_lossy(&past.stderr).contains("label: column must satisfy Range(0, 39)"),
+        "{}",
+        String::from_utf8_lossy(&past.stderr)
+    );
+    assert!(!past.status.success());
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A module named like the natives it calls, whose C names would be those
 /// of its natives and of what screen.h declares: the adapters `setup`
 /// (which copies its string, so it stays a function), `clear` (written

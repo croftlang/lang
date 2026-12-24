@@ -1,0 +1,14 @@
+module native_labels
+
+import { Paint } from labels
+import { to_bytes } from std.text
+
+@adapter(labels.label, native: "natives.c")
+fn label(column: Int, text: String, paint: Paint) {
+  native show_label(column, text.to_bytes(), text.length(), paint.ink, paint.paper)
+}
+
+@adapter(labels.mark, native: "natives.c")
+fn mark(column: Int, paint: Paint) {
+  native show_mark(column, paint.ink, paint.paper)
+}

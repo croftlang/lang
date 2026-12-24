@@ -260,13 +260,27 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         let ranges_left = !provable.is_empty() && !proven;
         let checked_inside = !known && self.operation_checks(port, name, ranges_left);
+        let operation = (adapter.clone(), name.to_string());
+
+        if checked_inside {
+            self.gen
+                .checked_operations
+                .borrow_mut()
+                .push((operation.clone(), self.function.clone()));
+        }
 
         // An adapter whose body only calls native C is written here, when
-        // it leaves nothing to check: one C call fewer.
+        // it leaves nothing to check: one C call fewer. When another call
+        // leaves something to check, the function is kept for it anyway,
+        // so this call calls it too: written here, the `native` call would
+        // take each string apart and read each field at every call, which
+        // costs more than the call does.
+        let kept = self.gen.kept_operations.borrow().contains(&operation);
+
         if let Some(body) = self
             .gen
             .inline_native(&adapter, name)
-            .filter(|_| !checked_inside)
+            .filter(|_| !checked_inside && !kept)
         {
             let names = self.gen.adapter_parameter_names(&adapter, name);
             return self.may_wait(|writer| {
