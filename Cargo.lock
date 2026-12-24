@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "croft_analysis"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "croft_std",
  "croft_syntax",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "croft_cli"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "croft_analysis",
  "croft_codegen",
@@ -64,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "croft_codegen"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "croft_analysis",
  "croft_std",
@@ -73,22 +73,22 @@ dependencies = [
 
 [[package]]
 name = "croft_format"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "croft_syntax",
 ]
 
 [[package]]
 name = "croft_std"
-version = "0.20.0"
+version = "0.20.1"
 
 [[package]]
 name = "croft_syntax"
-version = "0.20.0"
+version = "0.20.1"
 
 [[package]]
 name = "croft_wasm"
-version = "0.20.0"
+version = "0.20.1"
 dependencies = [
  "croft_analysis",
  "croft_codegen",
