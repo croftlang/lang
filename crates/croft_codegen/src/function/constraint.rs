@@ -105,33 +105,53 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// constraint the fields of each record in it have, as any value from
     /// outside is checked: C can write anything its C type holds. A record
     /// on its own, inside another, or in a list, set, map or option, is
-    /// checked by its own function (see `Generator::native_check`).
-    pub fn check_from_native(&mut self, value: &str, ty: &Type) {
+    /// checked by its own function (see `Generator::native_check`), and a
+    /// plain enum is checked to be one of its variants (see
+    /// `check_one_of_variants`). `gave` starts the message of that check, as
+    /// `lamp: \`native lamp_light\` gave back`.
+    pub fn check_from_native(&mut self, value: &str, ty: &Type, gave: &str) {
         match self.gen.canonical(ty) {
+            Type::Named(named) if self.gen.is_scalar(ty) => {
+                self.check_one_of_variants(value, &named, gave);
+            }
             Type::Named(named) => {
                 if let Some(check) = self.gen.native_check(&named) {
                     self.line(format!("{check}(&{value});"));
                 }
             }
             Type::List(item) | Type::SizedList(item, _) | Type::Set(item) => {
-                self.check_items_from_native(value, "items", &item);
+                self.check_items_from_native(value, "items", &item, gave);
             }
             Type::Map(key, item) => {
-                self.check_items_from_native(value, "keys", &key);
-                self.check_items_from_native(value, "values", &item);
+                self.check_items_from_native(value, "keys", &key, gave);
+                self.check_items_from_native(value, "values", &item, gave);
             }
             Type::Option(item) if self.gen.has_native_check(&item) => {
                 self.open(format!("if ({value}.some)"));
-                self.check_from_native(&format!("{value}.value"), &item);
+                self.check_from_native(&format!("{value}.value"), &item, gave);
                 self.close();
             }
             _ => {}
         }
     }
 
+    /// Checks `value`, a plain enum `named` C gave back, is one of its
+    /// variants: C can give back any number its C type holds, and a `match`
+    /// on it can look it up in a table with a row for each variant. Its C
+    /// type is unsigned, so that's one comparison with how many there are.
+    pub fn check_one_of_variants(&mut self, value: &str, named: &Resolved, gave: &str) {
+        let Some(count) = self.gen.variants_to_check(named) else {
+            return;
+        };
+
+        let message = (self.gen).c_text(&format!("{gave} a number that isn't a `{}`", named.name));
+
+        self.line(format!("CROFT_CHECK({value} < {count}, {message});"));
+    }
+
     /// Checks each of the `part` of `value`, a list, set or map, of type
     /// `item`, as `check_from_native` does, when that tests anything.
-    fn check_items_from_native(&mut self, value: &str, part: &str, item: &Type) {
+    fn check_items_from_native(&mut self, value: &str, part: &str, item: &Type, gave: &str) {
         if !self.gen.has_native_check(item) {
             return;
         }
@@ -140,7 +160,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         self.open(format!(
             "for ({index} = 0; {index} < {value}.length; {index}++)"
         ));
-        self.check_from_native(&format!("{value}.{part}[{index}]"), item);
+        self.check_from_native(&format!("{value}.{part}[{index}]"), item, gave);
         self.close();
     }
 

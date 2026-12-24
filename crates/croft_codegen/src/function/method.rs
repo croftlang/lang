@@ -270,7 +270,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         {
             let names = self.gen.adapter_parameter_names(&adapter, name);
             return self.may_wait(|writer| {
-                writer.native_here(body, &names, &parameters, passed, &result, into)
+                writer.native_here(&adapter, body, (&names, &parameters), passed, &result, into)
             });
         }
 
@@ -304,14 +304,16 @@ impl<'g, 'a> Writer<'g, 'a> {
         others || ranges_left || !expected.result_constraints.is_empty()
     }
 
-    /// `body`, the `native` call an adapter function is made of, written
-    /// where its port is called: each of its parameters, named `names` in C
-    /// and typed as `parameters` says, stands for what the call passes it.
+    /// `body`, the `native` call adapter function `adapter` is made of,
+    /// written where its port is called: each of its parameters, named
+    /// `names` in C and typed as `parameters` says, stands for what the call
+    /// passes it. A check of what C gives back names the adapter, as it
+    /// does in the adapter's own function.
     fn native_here(
         &mut self,
+        adapter: &Resolved,
         body: &Expr,
-        names: &[String],
-        parameters: &[(String, Type)],
+        (names, parameters): (&[String], &[(String, Type)]),
         passed: Vec<String>,
         result: &Type,
         into: Into<'_>,
@@ -344,7 +346,9 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.bind(name, value, ty.clone());
         }
 
+        let label = std::mem::replace(&mut self.label, adapter.name.clone());
         let c = self.native_into(&function.name, arguments, Some(result), into);
+        self.label = label;
         self.pop_scope();
 
         c

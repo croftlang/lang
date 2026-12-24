@@ -9051,6 +9051,74 @@ fn checks_records_c_fills() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A plain enum C gives back, on its own or as a field of a record C fills,
+/// is checked to be one of its variants once C has given it back, since a
+/// `match` on it can look it up in a table, also where an adapter is
+/// written where its port is called. With no arguments C gives back
+/// variants; with one, two or three it gives back a number past them, and
+/// the check stops the program.
+#[test]
+fn checks_plain_enums_c_gives_back() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_variants");
+    let output = generate(&source, "test", "native_variants");
+
+    // `dial`'s adapter is written where its port is called, and its check
+    // still names the adapter.
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+    let line = "CROFT_CHECK(t_8 < 4, \"dial: `native lamp_dial` gave back a number that isn't a `Light`\");";
+    assert!(program.contains(line), "{line} in:\n{program}");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "bright\ndim 40\noff\n"
+    );
+    assert_eq!(ran.status.code(), Some(0));
+
+    for (arguments, failed) in [
+        (
+            1,
+            "light: `native lamp_light` gave back a number that isn't a `Light`\n",
+        ),
+        (2, "Bulb: light holds a number that isn't a `Light`\n"),
+        (
+            3,
+            "dial: `native lamp_dial` gave back a number that isn't a `Light`\n",
+        ),
+    ] {
+        let ran = std::process::Command::new(output.join("program"))
+            .args(vec!["x"; arguments])
+            .output()
+            .expect("it runs");
+
+        assert_eq!(String::from_utf8_lossy(&ran.stderr), failed, "{arguments}");
+        assert_eq!(ran.status.code(), Some(1), "{arguments}");
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// A string passed to `native` whose most length isn't known is an error
 /// asking for a `Length` on the port's parameter, since Croft copies it
 /// into a C string with room for that many characters and a NUL.

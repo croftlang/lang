@@ -1452,6 +1452,11 @@ A record C writes at `out`, on its own or in a list, set or map, is checked
 against its fields' constraints once C has written it, as any value from
 outside the program is, so C that breaks a field's `Range` stops the
 program with that field's message.
+A plain enum C gives back, on its own or as a field of a record it writes,
+is checked to be one of the enum's variants, so C that gives back 9 for a
+`Light` of four variants stops the program with a message that names the
+adapter and the enum, such as ``light: `native lamp_light` gave back a
+number that isn't a `Light` ``.
 
 A native no header beside the adapter's C declares is a `croft check` error
 that names the headers Croft looked in and shows a declaration to paste. So

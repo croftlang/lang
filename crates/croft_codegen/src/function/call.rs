@@ -414,6 +414,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         });
 
         let standard = is_standard_native(function);
+        let gave = self.native_gave(function);
 
         // Marked until the C is finished, so it's never taken for one of
         // Croft's own functions of the same name.
@@ -447,6 +448,11 @@ impl<'g, 'a> Writer<'g, 'a> {
             let place = self.place_for(&want, into);
             self.line(format!("{place} = {value};"));
 
+            // A plain enum can come back as any number its C type holds.
+            if !standard {
+                self.check_from_native(&place, &want, &gave);
+            }
+
             return place;
         }
 
@@ -457,10 +463,21 @@ impl<'g, 'a> Writer<'g, 'a> {
         let place = self.call_to(function, passed, &want, into);
 
         if !standard {
-            self.check_from_native(&place, &want);
+            self.check_from_native(&place, &want, &gave);
         }
 
         place
+    }
+
+    /// How a check of what native `function` gave back starts its
+    /// message: `lamp: \`native lamp_light\` gave back`.
+    fn native_gave(&self, function: &str) -> String {
+        let call = format!("`native {function}` gave back");
+
+        match self.label.is_empty() {
+            true => call,
+            false => format!("{}: {call}", self.label),
+        }
     }
 
     /// One argument as native C takes it.

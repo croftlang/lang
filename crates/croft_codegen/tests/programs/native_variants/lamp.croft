@@ -1,0 +1,54 @@
+// A plain enum C gives back, on its own and as a field of a record C
+// fills. Each is checked to be one of the enum's variants once C has
+// given it back, since a `match` on it can look it up in a table. Given
+// arguments, C gives back a number past the variants: one argument for
+// the light on its own, two for the record's field, and three for the
+// light of an adapter written where its port is called.
+module lamp
+
+import { arguments, print } from std.console
+
+@export
+enum Light {
+  Off
+  Dim
+  Bright
+  Blinking
+}
+
+@export
+struct Bulb {
+  light: Light
+  watts: Int & Range(0, 100)
+}
+
+@export
+@port
+fn light(mode: Int & Range(0, 3)): Light
+
+@export
+@port
+fn bulb(mode: Int & Range(0, 3)): Bulb
+
+@export
+@port
+fn dial(): Light
+
+fn named(light: Light): String {
+  match light {
+    Off -> "off"
+    Dim -> "dim"
+    Bright -> "bright"
+    Blinking -> "blinking"
+  }
+}
+
+@export
+fn run() {
+  let mode = arguments().length()
+  print(named(light(mode)))
+
+  let found = bulb(mode)
+  print("{named(found.light)} {found.watts}")
+  print(named(dial()))
+}

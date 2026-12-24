@@ -261,8 +261,9 @@ impl<'a> Generator<'a> {
     pub fn native_check(&self, named: &Resolved) -> Option<String> {
         let ty = Type::Named(named.clone());
 
-        // An enum is left to its own C type, and an error never comes back
-        // from a native.
+        // A plain enum is checked as `check_one_of_variants` does, an enum
+        // with data is left to its own C type, and an error never comes
+        // back from a native.
         if named.kind == SymbolKind::Enum || self.model.is_error(&ty) {
             return None;
         }
@@ -311,7 +312,7 @@ impl<'a> Generator<'a> {
             }
 
             writer.check_contents_of(&place, &field_type, &decl.ty, &what, true);
-            writer.check_from_native(&place, &field_type);
+            writer.check_from_native(&place, &field_type, &format!("{what} holds"));
         }
 
         // The fields are checked first, so an invariant only reads ones that keep theirs.
@@ -338,9 +339,11 @@ impl<'a> Generator<'a> {
     }
 
     /// Whether `ty`, a value a native wrote, has anything `check_from_native`
-    /// checks: a record with a `native_check`, or one inside it.
+    /// checks: a record with a `native_check` or a plain enum with a
+    /// `variants_to_check`, or one inside it.
     pub fn has_native_check(&self, ty: &Type) -> bool {
         match self.canonical(ty) {
+            Type::Named(named) if self.is_scalar(ty) => self.variants_to_check(&named).is_some(),
             Type::Named(named) => self.native_check(&named).is_some(),
             Type::List(item) | Type::SizedList(item, _) | Type::Set(item) | Type::Option(item) => {
                 self.has_native_check(&item)
@@ -348,6 +351,15 @@ impl<'a> Generator<'a> {
             Type::Map(key, item) => self.has_native_check(&key) || self.has_native_check(&item),
             _ => false,
         }
+    }
+
+    /// How many variants `named`, a plain enum C gave back, has, when its C
+    /// type can hold a number that isn't one of them, so it's checked.
+    pub fn variants_to_check(&self, named: &Resolved) -> Option<usize> {
+        let count = self.variants(named).len();
+
+        // A plain enum is kept in a `croft_u8`.
+        (count < 256).then_some(count)
     }
 
     /// Whether the narrower C type field `field` of `named` is kept in holds
