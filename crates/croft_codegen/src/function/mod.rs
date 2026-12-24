@@ -171,6 +171,10 @@ pub struct Writer<'g, 'a> {
     /// C names holding a `croft_string_view`: the function's string
     /// parameters, borrowed rather than copied.
     pub(crate) views: HashSet<String>,
+    /// String views standing for a string literal, while a port call that
+    /// passes one writes its adapter's `native` call in place, each with
+    /// the C literal C is given for it rather than a copy.
+    pub(crate) c_strings: HashMap<String, String>,
     /// C names and places whose strings have a bound, and their types:
     /// `t_3` is a `List<Text(32)>`, `p_line` a `Text(32)`.
     pub(crate) bounded: HashMap<String, Type>,
@@ -324,6 +328,7 @@ impl<'g, 'a> Writer<'g, 'a> {
             parameters: Vec::new(),
             scopes: vec![HashMap::new()],
             views: HashSet::new(),
+            c_strings: HashMap::new(),
             bounded: HashMap::new(),
             returned: None,
             given_back: None,
