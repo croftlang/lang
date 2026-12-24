@@ -1,0 +1,8 @@
+[package]
+name = "native_literals"
+
+[target.test]
+main = "terminal.run"
+
+[target.test.adapters]
+terminal."*" = "native_terminal.*"

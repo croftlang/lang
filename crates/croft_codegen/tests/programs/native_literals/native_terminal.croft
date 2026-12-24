@@ -1,0 +1,21 @@
+module native_terminal
+
+@adapter(terminal.write, native: "natives.c")
+fn write(text: String & Length(0, 2000)) {
+  native terminal_write(text)
+}
+
+@adapter(terminal.label, native: "natives.c")
+fn label(count: Int & Range(0, 100), name: String & Length(0, 8)): Int {
+  native terminal_label(count, name)
+}
+
+@adapter(terminal.set_key, native: "natives.c")
+fn set_key(character: String & Length(1, 1), tile: Int & Range(0, 255)) {
+  native terminal_set_key(character, tile)
+}
+
+@adapter(terminal.count, native: "natives.c")
+fn count(): Int {
+  native terminal_count()
+}

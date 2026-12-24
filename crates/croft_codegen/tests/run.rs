@@ -9507,3 +9507,74 @@ fn makes_single_value_types_in_their_own_room() {
 
     fs::remove_dir_all(output).ok();
 }
+
+/// A string literal is already a C string, so a port call passing one to an
+/// adapter whose body only hands it to C calls C where the port is called,
+/// with the literal as it's written: no copy into a buffer of its port's
+/// `Length` and no check of a `Length` the literal is known to keep. A call
+/// passing any other string, or leaving a `Range` for the adapter to check,
+/// still calls the adapter's function, which copies and checks as before,
+/// and an adapter only ever passed literals has no function left.
+#[test]
+fn passes_a_string_literal_to_c_with_no_copy() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_literals");
+    let output = generate(&source, "test", "native_literals");
+
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+
+    for line in [
+        // Literals go straight to C.
+        "    terminal_write(\"Hello\\n\");\n",
+        " = terminal_label(7, \"ab\");\n",
+        "    terminal_set_key(\"#\", 35);\n",
+        "    terminal_set_key(\".\", 46);\n",
+        "    terminal_write(\"Goodbye\\n\");\n",
+        // A string Croft made is copied in the adapter's function.
+        "    native_terminal_write(CROFT_VIEW(",
+        "void native_terminal_write(croft_string_view p_text, croft_unit *out)\n{\n    char s[2001];\n",
+        // A count the call can't prove is checked in the adapter's function,
+        // so that call keeps it, literal and all.
+        "    native_terminal_label(t_",
+        "CROFT_CHECK(((unsigned long) p_count <= 100UL), \"label: count must satisfy Range(0, 100)\");",
+    ] {
+        assert!(program.contains(line), "{line} in:\n{program}");
+    }
+
+    for left_out in [
+        "native_terminal_write(croft_string_view_from(",
+        "native_terminal_label(7,",
+        "native_terminal_set_key",
+    ] {
+        assert!(!program.contains(left_out), "{left_out} in:\n{program}");
+    }
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "Hello\n5 made\n702\n503\n#=35 1\n.=46 1\nGoodbye\n"
+    );
+    assert!(ran.status.success());
+
+    fs::remove_dir_all(output).ok();
+}
