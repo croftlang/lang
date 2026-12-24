@@ -540,6 +540,37 @@ fn reads_the_c_an_adapter_names() {
     }
 }
 
+/// `@adapter` takes `assembly:` beside `native:` and `libraries:`, a
+/// string or a list of strings, and an adapter can name only `assembly:`.
+#[test]
+fn reads_the_assembly_an_adapter_names() {
+    let cases = [
+        (
+            "@adapter(engine.screen_clear, native: [\"c64.c\"], assembly: [\"c64_cells.s\", \"c64_map.s\"])",
+            vec!["c64.c"],
+            vec!["c64_cells.s", "c64_map.s"],
+        ),
+        (
+            "@adapter(engine.screen_clear, assembly: \"beep.s\")",
+            vec![],
+            vec!["beep.s"],
+        ),
+    ];
+
+    for (decorator, native, assembly) in cases {
+        let source =
+            format!("module engine\n{decorator}\nfn clear() {{ native screen_clear() }}\n");
+        let file = parse_ok(&source);
+
+        let [ContextItem::Function(adapter)] = &only_context(&file).items[..] else {
+            panic!("expected a function")
+        };
+
+        assert_eq!(written(adapter, "native"), native, "{decorator}");
+        assert_eq!(written(adapter, "assembly"), assembly, "{decorator}");
+    }
+}
+
 /// The span of each path is the string's, so errors and the editor can
 /// point at it.
 #[test]
@@ -578,12 +609,20 @@ fn reports_the_c_an_adapter_names_written_wrongly() {
             "`native:` takes a file's path in quotes, or a list of them, such as `native: \"desktop.c\"` or `native: [\"desktop.c\", \"art.c\"]`",
         ),
         (
+            "@adapter(engine.screen_clear, assembly: beep)",
+            "`assembly:` takes a file's path in quotes, or a list of them, such as `assembly: \"beep.s\"` or `assembly: [\"cells.s\", \"map.s\"]`",
+        ),
+        (
+            "@adapter(engine.screen_clear, assembly: \"a.s\", assembly: \"b.s\")",
+            "`assembly:` is written twice on `@adapter(engine.screen_clear, ...)`: put every file in one list, as in `assembly: [\"a.s\", \"b.s\"]`",
+        ),
+        (
             "@adapter(engine.screen_clear, libraries: sdl3)",
             "`libraries:` takes a C library's name in quotes, or a list of them, such as `libraries: \"sdl3\"` or `libraries: [\"sdl3\", \"m\"]`",
         ),
         (
             "@adapter(engine.screen_clear, files: [\"desktop.c\"])",
-            "`@adapter` has no `files:`: it takes the port it fills, then `native:` for its C files and `libraries:` for the C libraries they call, as in `@adapter(engine.screen_clear, native: [\"desktop.c\"], libraries: [\"sdl3\"])`",
+            "`@adapter` has no `files:`: it takes the port it fills, then `native:` for its C files, `assembly:` for its assembly files and `libraries:` for the C libraries they call, as in `@adapter(engine.screen_clear, native: [\"desktop.c\"], libraries: [\"sdl3\"])`",
         ),
         (
             "@adapter(engine.screen_clear, native: \"a.c\", native: \"b.c\")",
@@ -607,7 +646,7 @@ fn reports_the_c_an_adapter_names_written_wrongly() {
         ),
         (
             "@io(native: \"desktop.c\")",
-            "`@io` takes no arguments: only `@adapter` takes `native:` and `libraries:`",
+            "`@io` takes no arguments: only `@adapter` takes `native:`, `assembly:` and `libraries:`",
         ),
     ];
 

@@ -8,9 +8,13 @@
 //! defines `CROFT_USES_` and the native's name for each native the program
 //! still calls once the functions nothing can call are left out, and native
 //! C can wrap a native in `#ifdef CROFT_USES_air_draw_map` to leave it out
-//! of programs that never call it.
+//! of programs that never call it. A target that builds assembly gets the
+//! same list in `croft_uses.inc`, in its assembler's own syntax, so an
+//! assembly file can leave out a routine with `.ifdef` the same way.
 
 use std::collections::BTreeSet;
+
+use croft_analysis::manifest::Assembler;
 
 use crate::function::mentions;
 
@@ -43,6 +47,27 @@ pub fn native_uses(calls: &[NativeCall], source: &str) -> Vec<String> {
         .into_iter()
         .map(|name| format!("#define CROFT_USES_{name}"))
         .collect()
+}
+
+/// The text of `croft_uses.inc` for `assembler`: a line setting
+/// `CROFT_USES_` and the native's name to 1 for each native in `called`,
+/// after a comment saying what the file is for.
+pub fn uses_file(assembler: Assembler, called: &BTreeSet<String>) -> String {
+    let what = "The natives the program calls, so assembly can leave out the rest with `.ifdef`.";
+
+    let (comment, line): (String, fn(&str) -> String) = match assembler {
+        Assembler::Ca65 => (format!("; {what}"), |name| format!("CROFT_USES_{name} = 1")),
+        Assembler::Gas => (format!("/* {what} */"), |name| {
+            format!(".set CROFT_USES_{name}, 1")
+        }),
+        Assembler::Z80asm => (format!("; {what}"), |name| {
+            format!("DEFC CROFT_USES_{name} = 1")
+        }),
+    };
+
+    let lines = (called.iter()).map(|name| format!("{}\n", line(name)));
+
+    format!("{comment}\n{}", lines.collect::<String>())
 }
 
 /// The name of each native in `calls` that `source`, the program's C with
@@ -81,6 +106,28 @@ mod tests {
         assert_eq!(
             native_uses(&calls, source),
             ["#define CROFT_USES_lamp_light"]
+        );
+    }
+    /// The uses file names each native the program calls in the syntax of
+    /// each assembler, in order of name.
+    #[test]
+    fn writes_the_uses_file_for_each_assembler() {
+        let called: BTreeSet<String> = ["lamp_light", "lamp_dim"].map(String::from).into();
+
+        assert_eq!(
+            uses_file(Assembler::Ca65, &called),
+            "; The natives the program calls, so assembly can leave out the rest with `.ifdef`.\n\
+             CROFT_USES_lamp_dim = 1\nCROFT_USES_lamp_light = 1\n"
+        );
+        assert_eq!(
+            uses_file(Assembler::Gas, &called),
+            "/* The natives the program calls, so assembly can leave out the rest with `.ifdef`. */\n\
+             .set CROFT_USES_lamp_dim, 1\n.set CROFT_USES_lamp_light, 1\n"
+        );
+        assert_eq!(
+            uses_file(Assembler::Z80asm, &called),
+            "; The natives the program calls, so assembly can leave out the rest with `.ifdef`.\n\
+             DEFC CROFT_USES_lamp_dim = 1\nDEFC CROFT_USES_lamp_light = 1\n"
         );
     }
 }

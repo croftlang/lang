@@ -626,3 +626,32 @@ fn builds_the_runtime_without_warnings_for_a_commodore() {
 
     assert!(warned.is_empty(), "{}", warned.join("\n"));
 }
+
+/// A native written in ca65's assembly builds with the C and runs on a
+/// 6502. `croft_uses.inc` names the native the program calls in ca65's
+/// syntax, and the assembly leaves out the routine it doesn't name, which
+/// jumps to one nothing defines, so the program only links when it's left
+/// out.
+#[test]
+fn runs_a_native_written_in_assembly_on_a_6502() {
+    let Some(cc65) = find_cc65() else {
+        return;
+    };
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/assembly_natives");
+    let output = generate_for_6502(&source, "sim6502", "assembly_natives_cc65");
+
+    for file in ["sevens_6502.s", "natives.h"] {
+        fs::copy(source.join(file), output.join(file)).expect("the assembly");
+    }
+
+    let uses = fs::read_to_string(output.join("croft_uses.inc")).expect("the uses file");
+
+    let ran = build_with_cc65(&cc65, &output, true, &["sevens_6502.s"])
+        .map(|()| run_on_sim65(&cc65, &output, &[""]).remove(0));
+
+    fs::remove_dir_all(&output).ok();
+
+    assert!(uses.ends_with("\nCROFT_USES_add_seven = 1\n"), "{uses}");
+    assert_eq!(ran, Ok((Some(0), "12".to_string())));
+}

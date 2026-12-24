@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use croft_analysis::manifest::{TargetConfig, ERRORS_FILE};
+use croft_analysis::manifest::{TargetConfig, ERRORS_FILE, USES_FILE};
 use croft_analysis::Optimise;
 use croft_codegen::TargetError;
 use croft_syntax::ast::Identifier;
@@ -24,6 +24,9 @@ pub struct Output {
     /// The C files the adapters the target takes name, copied into
     /// `folder`, by the names they were copied to.
     pub native: Vec<String>,
+    /// The assembly files the adapters the target takes name, copied into
+    /// `folder`, by the names they were copied to.
+    pub assembly: Vec<String>,
     /// The C libraries the program is linked with: those the adapters the
     /// target takes name, then those the standard adapters it binds need.
     pub libraries: Vec<String>,
@@ -123,12 +126,16 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         .map_err(|error| format!("can't create `{}`: {error}", folder.display()))?;
 
     // A list of short codes from a build before `error_short_codes` was
-    // turned off would no longer match the C.
-    let errors = folder.join(ERRORS_FILE);
+    // turned off would no longer match the C, and a list of the natives the
+    // program calls from a build that had assembly would no longer match
+    // the program.
+    for written in [ERRORS_FILE, USES_FILE] {
+        let stale = folder.join(written);
 
-    if errors.exists() && !files.iter().any(|file| file.name == ERRORS_FILE) {
-        fs::remove_file(&errors)
-            .map_err(|error| format!("can't remove `{}`: {error}", errors.display()))?;
+        if stale.exists() && !files.iter().any(|file| file.name == written) {
+            fs::remove_file(&stale)
+                .map_err(|error| format!("can't remove `{}`: {error}", stale.display()))?;
+        }
     }
 
     let mut sources = Vec::new();
@@ -160,6 +167,15 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         }
     }
 
+    let mut assembly = Vec::new();
+
+    for (source, name) in &adapter_c.assembly {
+        fs::copy(source, folder.join(name))
+            .map_err(|error| format!("can't copy assembly file `{}`: {error}", source.display()))?;
+
+        assembly.push(name.clone());
+    }
+
     let mut libraries = adapter_c.libraries;
 
     // A standard adapter's C can need a library, as `CurlHttp` needs libcurl.
@@ -188,6 +204,7 @@ pub fn write_c(path: &Path, target: Option<String>) -> Result<Output, String> {
         folder,
         sources,
         native: native_sources,
+        assembly,
         libraries,
         include_folders: folders(|config| &config.include_folders),
         library_folders: folders(|config| &config.library_folders),

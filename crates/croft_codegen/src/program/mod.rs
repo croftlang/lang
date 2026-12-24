@@ -388,6 +388,8 @@ impl<'a> Generator<'a> {
             files.push(errors);
         }
 
+        files.extend(self.uses_file(&called));
+
         Ok(files)
     }
 
@@ -493,6 +495,26 @@ impl<'a> Generator<'a> {
             self.text_type(64),
             self.text_type(i64::from(self.server.header_length)),
         )
+    }
+
+    /// `croft_uses.inc`, naming each native in `called` for the target's
+    /// assembler, when the target builds assembly. A target whose `cc`
+    /// Croft can't tell the assembler of gets none.
+    fn uses_file(&self, called: &BTreeSet<String>) -> Option<GeneratedFile> {
+        if self.program.target_c(&self.target).assembly.is_empty() {
+            return None;
+        }
+
+        let manifest = self.program.manifest.as_ref()?;
+        let cc = manifest
+            .target(&self.target)
+            .and_then(|target| target.cc.as_deref());
+        let assembler = croft_analysis::manifest::assembler(cc)?;
+
+        Some(GeneratedFile {
+            name: croft_analysis::manifest::USES_FILE.to_string(),
+            contents: natives::uses_file(assembler, called),
+        })
     }
 
     /// The user's headers program.c includes, by the name each is copied

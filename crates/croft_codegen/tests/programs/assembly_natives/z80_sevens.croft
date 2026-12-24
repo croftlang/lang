@@ -1,0 +1,11 @@
+module z80_sevens
+
+@adapter(sevens.seven, assembly: "sevens_z80.asm")
+fn seven(n: Int): Int {
+  native add_seven(n)
+}
+
+@adapter(sevens.silence, assembly: "sevens_z80.asm")
+fn silence() {
+  native silence()
+}

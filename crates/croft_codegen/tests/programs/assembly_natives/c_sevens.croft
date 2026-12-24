@@ -1,0 +1,11 @@
+module c_sevens
+
+@adapter(sevens.seven, native: "natives.c")
+fn seven(n: Int): Int {
+  native add_seven(n)
+}
+
+@adapter(sevens.silence, native: "natives.c")
+fn silence() {
+  native silence()
+}

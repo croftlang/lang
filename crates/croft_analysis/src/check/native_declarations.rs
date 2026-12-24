@@ -1,6 +1,7 @@
 //! Each native an adapter calls must be declared by a header Croft copies
-//! beside the adapter's C, in the folder of a C file it names, since
-//! program.c includes those headers and writes no prototypes of its own.
+//! beside the adapter's C or assembly, in the folder of a C or assembly
+//! file it names, since program.c includes those headers and writes no
+//! prototypes of its own.
 //! A header found by a careful scan of its text (`declared_functions`), not
 //! a C parser. A native still declared in the shape natives had before,
 //! with a `croft_unit *` or `croft_string_view`, is an error showing the
@@ -15,7 +16,10 @@ use croft_syntax::ast::{AdapterDecl, Expr, ExprKind, Identifier};
 
 use super::Checker;
 use crate::naming::c_name;
-use crate::native::{declared_functions, declared_names, file_name, headers_beside, Declared};
+use crate::native::{
+    declared_functions, declared_names, file_name, headers_beside, is_assembly, AdapterC, Declared,
+    NativeFile,
+};
 use crate::program::Context;
 use crate::symbols::SymbolKind;
 use crate::types::Type;
@@ -75,7 +79,7 @@ impl<'a> Checker<'a> {
                 }
 
                 let named = self.facts.adapter_c.get(&key);
-                files.extend(named.into_iter().flat_map(|c| c.native.iter().cloned()));
+                files.extend(named.into_iter().flat_map(named_files));
             }
         }
 
@@ -118,7 +122,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The natives `adapter` calls, against the headers in the folders of
-    /// the C files it names.
+    /// the C and assembly files it names.
     fn check_adapter_natives(&mut self, context: &Context, adapter: &AdapterDecl) {
         let mut calls = Vec::new();
 
@@ -133,7 +137,9 @@ impl<'a> Checker<'a> {
         }
 
         let key = (context.name.name.clone(), adapter.name.name.clone());
-        let files = (self.facts.adapter_c.get(&key)).map_or(Vec::new(), |c| c.native.clone());
+        let files: Vec<NativeFile> = (self.facts.adapter_c.get(&key).into_iter())
+            .flat_map(named_files)
+            .collect();
 
         let headers: Vec<(String, Vec<Declared>)> = (headers_beside(&files).into_iter())
             .map(|header| {
@@ -193,7 +199,7 @@ impl<'a> Checker<'a> {
         adapter: &AdapterDecl,
         native: &str,
         headers: &[(String, Vec<Declared>)],
-        files: &[crate::native::NativeFile],
+        files: &[NativeFile],
         plain: &str,
     ) -> String {
         let Some(first) = files.first() else {
@@ -205,11 +211,12 @@ impl<'a> Checker<'a> {
         };
 
         let c_file = first.path.rsplit('/').next().unwrap_or(&first.path);
-        let header = c_file.strip_suffix(".c").unwrap_or(c_file);
+        let header = c_file.rsplit_once('.').map_or(c_file, |(stem, _)| stem);
 
         if headers.is_empty() {
             return format!(
-                "no header declares `native {native}`: there's no header beside the C files the adapter names, so add one, such as `{header}.h` beside `{c_file}`, with `{plain}` in it"
+                "no header declares `native {native}`: there's no header beside the {} files the adapter names, so add one, such as `{header}.h` beside `{c_file}`, with `{plain}` in it",
+                languages(files)
             );
         }
 
@@ -219,8 +226,10 @@ impl<'a> Checker<'a> {
             .collect();
 
         format!(
-            "no header declares `native {native}`: Croft looked in {}, beside the C files the adapter names. Declare it in a header beside its C file, such as `{plain}`",
-            super::manifest::and_list(&names)
+            "no header declares `native {native}`: Croft looked in {}, beside the {} files the adapter names. Declare it in a header beside its {} file, such as `{plain}`",
+            super::manifest::and_list(&names),
+            languages(files),
+            languages(files).replace(" and ", " or ")
         )
     }
 
@@ -322,6 +331,24 @@ impl<'a> Checker<'a> {
             Type::Named(named) => format!("{}_{}", named.context.replace('.', "_"), named.name),
             _ => "croft_list".to_string(),
         }
+    }
+}
+
+/// Every C file `named` holds, then every assembly file.
+fn named_files(named: &AdapterC) -> impl Iterator<Item = NativeFile> + '_ {
+    (named.native.iter()).chain(&named.assembly).cloned()
+}
+
+/// What a message calls the languages of `files`: `C`, `assembly`, or
+/// `C and assembly`.
+fn languages(files: &[NativeFile]) -> &'static str {
+    let assembly = files.iter().any(|file| is_assembly(&file.path));
+    let c = files.iter().any(|file| !is_assembly(&file.path));
+
+    match (c, assembly) {
+        (true, true) => "C and assembly",
+        (false, true) => "assembly",
+        _ => "C",
     }
 }
 

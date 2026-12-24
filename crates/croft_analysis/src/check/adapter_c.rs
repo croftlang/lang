@@ -1,23 +1,25 @@
 //! Checking the C each adapter names in its decorator, `@adapter(port,
-//! native: [...], libraries: [...])`, and reporting the places croft.toml
-//! used to name it: a target's `native` and `libraries`, and
-//! `[adapter.<module>]` tables.
+//! native: [...], assembly: [...], libraries: [...])`, and reporting the
+//! places croft.toml used to name it: a target's `native` and `libraries`,
+//! and `[adapter.<module>]` tables.
 
 use croft_syntax::ast::{AdapterDecl, FileLocation, Identifier};
 
 use super::manifest::and_list;
 use super::Checker;
 use crate::manifest::{
-    generated_file, is_plain_file, is_plain_library, library_error, AdapterFiles, Manifest,
+    generated_file, generated_stem, is_plain_file, is_plain_library, library_error, AdapterFiles,
+    Manifest,
 };
-use crate::native::{AdapterC, NativeFile};
+use crate::native::{is_assembly, AdapterC, NativeFile};
 use crate::program::Context;
 
 impl<'a> Checker<'a> {
-    /// Each adapter's `native:` files are `.c` files with plain names, read
-    /// from the folder of the adapter's own file, inside its program or
-    /// package and there on the disk, and its `libraries:` have plain
-    /// names. What each names is kept for the targets that take it.
+    /// Each adapter's `native:` files are `.c` files and its `assembly:`
+    /// files `.s`, `.S` or `.asm` files, with plain names, read from the
+    /// folder of the adapter's own file, inside its program or package and
+    /// there on the disk, and its `libraries:` have plain names. What each
+    /// names is kept for the targets that take it.
     pub(super) fn check_adapter_c(&mut self) {
         let program = self.program;
         let mut faulty = Vec::new();
@@ -51,9 +53,10 @@ impl<'a> Checker<'a> {
         let decorator = adapter.operations.first()?.decorator("adapter")?;
 
         let native = decorator.texts("native");
+        let assembly = decorator.texts("assembly");
         let libraries = decorator.texts("libraries");
 
-        if native.is_empty() && libraries.is_empty() {
+        if native.is_empty() && assembly.is_empty() && libraries.is_empty() {
             return None;
         }
 
@@ -62,10 +65,23 @@ impl<'a> Checker<'a> {
 
         let mut c = AdapterC::default();
 
+        let port = adapter.port.text();
+
         for written in native {
-            if let Some(file) = self.native_file(&written, location, package.as_deref()) {
-                c.native.push(file);
-            }
+            let file =
+                self.native_file(&written, Kind::Native, &port, location, package.as_deref());
+            c.native.extend(file);
+        }
+
+        for written in assembly {
+            let file = self.native_file(
+                &written,
+                Kind::Assembly,
+                &port,
+                location,
+                package.as_deref(),
+            );
+            c.assembly.extend(file);
         }
 
         for library in libraries {
@@ -84,37 +100,30 @@ impl<'a> Checker<'a> {
         Some(c)
     }
 
-    /// The file `written` names, from the folder of the file at
-    /// `location`, or the error for it.
+    /// The file `written` names in the list `kind` says, from the folder of
+    /// the file at `location`, or the error for it. `port` is the port the
+    /// adapter fills, for the examples.
     fn native_file(
         &mut self,
         written: &Identifier,
+        kind: Kind,
+        port: &str,
         location: Option<&FileLocation>,
         package: Option<&str>,
     ) -> Option<NativeFile> {
         let path = &written.name;
 
-        if path.ends_with(".h") {
-            let message = format!(
-                "native file `{path}` is a header: `native:` names only `.c` files, and Croft copies every `.h` in the folder of a C file it builds"
-            );
-
+        if let Some(message) = kind.ending_error(path, port) {
             self.error(message, written.span);
             return None;
         }
 
-        if !path.ends_with(".c") {
-            let message = format!(
-                "native file `{path}` isn't a C file: `native:` names the `.c` files that hold an adapter's natives"
-            );
-
-            self.error(message, written.span);
-            return None;
-        }
+        let what = kind.what();
 
         if !is_plain_file(path) {
             let message = format!(
-                "native file `{path}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.c`"
+                "{what} `{path}` needs a name of ASCII letters, digits, `_`, `-` and `.`, not starting with `-` or `.`, such as `platform/desktop.{}`",
+                kind.ending()
             );
 
             self.error(message, written.span);
@@ -130,7 +139,8 @@ impl<'a> Checker<'a> {
             };
 
             let message = format!(
-                "native file `{path}` isn't inside {place}: an adapter's C files must be, so they go wherever {goes}. The path is read from the folder of `{source}`, the file the adapter is in"
+                "{what} `{path}` isn't inside {place}: an adapter's {} files must be, so they go wherever {goes}. The path is read from the folder of `{source}`, the file the adapter is in",
+                kind.language()
             );
 
             self.error(message, written.span);
@@ -141,7 +151,22 @@ impl<'a> Checker<'a> {
         // program's own can take the name of a file Croft writes.
         if let Some(generated) = generated_file(&resolved).filter(|_| package.is_none()) {
             let message = format!(
-                "native file `{path}` would replace Croft's own `{generated}` in each target's folder: rename it"
+                "{what} `{path}` would replace Croft's own `{generated}` in each target's folder: rename it"
+            );
+
+            self.error(message, written.span);
+            return None;
+        }
+
+        // Nor can an assembly file take the name of one of Croft's C files
+        // with another ending, since both would build to one object file.
+        let stem =
+            generated_stem(&resolved).filter(|_| package.is_none() && kind == Kind::Assembly);
+
+        if let Some(generated) = stem {
+            let object = generated.replace(".c", ".o");
+            let message = format!(
+                "{what} `{path}` has the same name as Croft's own `{generated}`, and both would build to `{object}` in each target's folder: rename it"
             );
 
             self.error(message, written.span);
@@ -153,7 +178,7 @@ impl<'a> Checker<'a> {
         if let Some(folder) = &folder {
             if !folder.join(&resolved).is_file() {
                 let message = format!(
-                    "native file `{resolved}` doesn't exist: `{path}` is read from the folder of `{source}`, the file the adapter is in"
+                    "{what} `{resolved}` doesn't exist: `{path}` is read from the folder of `{source}`, the file the adapter is in"
                 );
 
                 self.error(message, written.span);
@@ -328,6 +353,72 @@ impl<'a> Checker<'a> {
     fn source_path(&self, adapter: &AdapterDecl) -> String {
         (self.program.locations.get(&adapter.name.span.source))
             .map_or(String::new(), |location| location.path.clone())
+    }
+}
+
+/// Which list of `@adapter` a file is named in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// `native:`, the C files.
+    Native,
+    /// `assembly:`, the assembly files.
+    Assembly,
+}
+
+impl Kind {
+    /// What a message calls a file in the list.
+    fn what(self) -> &'static str {
+        match self {
+            Kind::Native => "native file",
+            Kind::Assembly => "assembly file",
+        }
+    }
+
+    /// The language the list's files are written in.
+    fn language(self) -> &'static str {
+        match self {
+            Kind::Native => "C",
+            Kind::Assembly => "assembly",
+        }
+    }
+
+    /// The ending of an example file in the list, without the `.`.
+    fn ending(self) -> &'static str {
+        match self {
+            Kind::Native => "c",
+            Kind::Assembly => "s",
+        }
+    }
+
+    /// The error for a file at `path` whose ending the list doesn't take,
+    /// or `None` when it takes it. `port` is the port the adapter fills,
+    /// for the example that moves a file to the other list.
+    fn ending_error(self, path: &str, port: &str) -> Option<String> {
+        match self {
+            Kind::Native if path.ends_with(".h") => Some(format!(
+                "native file `{path}` is a header: `native:` names only `.c` files, and Croft copies every `.h` in the folder of a C file it builds"
+            )),
+            Kind::Native if is_assembly(path) => Some(format!(
+                "native file `{path}` is assembly: `native:` names only `.c` files, so put it in `assembly:`, as in `@adapter({port}, assembly: \"{path}\")`"
+            )),
+            Kind::Native if !path.ends_with(".c") => Some(format!(
+                "native file `{path}` isn't a C file: `native:` names the `.c` files that hold an adapter's natives"
+            )),
+            Kind::Assembly if path.ends_with(".c") => Some(format!(
+                "assembly file `{path}` is C: `assembly:` names only `.s`, `.S` and `.asm` files, so put it in `native:`, as in `@adapter({port}, native: \"{path}\")`"
+            )),
+            Kind::Assembly if path.ends_with(".h") || path.ends_with(".inc") => Some(format!(
+                "assembly file `{path}` is {}: `assembly:` names only `.s`, `.S` and `.asm` files, and Croft copies every `.h` and `.inc` in the folder of a file it builds",
+                match path.ends_with(".h") {
+                    true => "a header",
+                    false => "an include file",
+                }
+            )),
+            Kind::Assembly if !is_assembly(path) => Some(format!(
+                "assembly file `{path}` needs to end in `.s`, `.S` or `.asm`, the endings a target's `cc` hands to its assembler: rename it"
+            )),
+            _ => None,
+        }
     }
 }
 

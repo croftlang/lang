@@ -1,0 +1,22 @@
+// A native written in assembly for each 8-bit machine, and in C for the
+// desktop. Each target's adapter names its own file, and natives.h, beside
+// them all, declares the natives with each compiler's calling convention.
+// The program never calls `silence`, so `croft_uses.inc` doesn't name it,
+// and the assembly leaves it out with `.ifdef`: its routine jumps to one
+// nothing defines, so the program only links when it's left out.
+module sevens
+
+import { print } from std.console
+
+@export
+@port
+fn seven(n: Int): Int
+
+@export
+@port
+fn silence()
+
+@export
+fn run() {
+  print("{seven(5)}")
+}

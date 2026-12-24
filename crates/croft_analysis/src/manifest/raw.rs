@@ -613,6 +613,26 @@ pub(crate) fn generated_file(path: &str) -> Option<&'static str> {
         .find(|generated| generated.eq_ignore_ascii_case(file))
 }
 
+/// The C file Croft writes into a target's folder whose name without its
+/// ending is the same as that of the file at `path`, if any: `program.c`
+/// for `program.s`. The two would build to the same object file there,
+/// and cc65 and z88dk write `program.s` itself on the way. Names are
+/// compared whatever their case.
+pub(crate) fn generated_stem(path: &str) -> Option<&'static str> {
+    let file = file_name(path);
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+
+    let adapters = (croft_std::CONTEXTS.iter())
+        .flat_map(|context| context.adapters)
+        .map(|adapter| adapter.file);
+
+    (GENERATED_FILES.into_iter())
+        .chain(adapters)
+        .filter_map(|generated| Some((generated, generated.strip_suffix(".c")?)))
+        .find(|(_, generated)| generated.eq_ignore_ascii_case(stem))
+        .map(|(generated, _)| generated)
+}
+
 /// The error for a package or target name that isn't plain.
 fn name_error(name: &Identifier, setting: NameSetting) -> Diagnostic {
     if name.name.is_empty() {

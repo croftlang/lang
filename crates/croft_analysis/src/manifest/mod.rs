@@ -5,8 +5,12 @@
 mod layout;
 mod raw;
 
-pub use layout::{builds_for_host, builds_for_wasi, compiler_layout, Layout, LayoutSource};
-pub(crate) use raw::{generated_file, is_plain_file, is_plain_library, library_error};
+pub use layout::{
+    assembler, builds_for_host, builds_for_wasi, compiler_layout, Assembler, Layout, LayoutSource,
+};
+pub(crate) use raw::{
+    generated_file, generated_stem, is_plain_file, is_plain_library, library_error,
+};
 pub use raw::{is_fetchable_address, is_version};
 
 use croft_syntax::ast::{Identifier, Path};
@@ -26,6 +30,12 @@ pub const GENERATED_FILES: [&str; 4] = ["croft.h", "croft_runtime.c", "program.h
 /// The file beside the C that lists each failure message by its short
 /// code, on a target with `error_short_codes = true`.
 pub const ERRORS_FILE: &str = "errors.txt";
+
+/// The file beside the C that names each native the program calls, in the
+/// syntax of the target's assembler, written for a target that builds
+/// assembly, so an assembly file can include it and leave out the routines
+/// the program never calls (`Assembler`).
+pub const USES_FILE: &str = "croft_uses.inc";
 
 /// The target a project without a `croft.toml` is built for.
 pub const DEFAULT_TARGET: &str = "desktop";

@@ -1,0 +1,25 @@
+[package]
+name = "assembly_natives"
+
+[target.test]
+main = "sevens.run"
+
+[target.test.adapters]
+sevens."*" = "c_sevens.*"
+
+[target.sim6502]
+main = "sevens.run"
+cc = "cl65 -t sim6502"
+pointer_size = 2
+alignment = 1
+struct_alignment = 1
+
+[target.sim6502.adapters]
+sevens."*" = "mos6502_sevens.*"
+
+[target.z80]
+main = "sevens.run"
+cc = "zcc +test -compiler=sdcc"
+
+[target.z80.adapters]
+sevens."*" = "z80_sevens.*"

@@ -903,6 +903,38 @@ fn defines_the_natives_the_program_calls_where_int_has_16_bits() {
     fs::remove_dir_all(z80).ok();
 }
 
+/// A native written in z80asm's assembly builds with the C where `int` has
+/// 16 bits. `croft_uses.inc` names the native the program calls in
+/// z80asm's syntax, and the assembly leaves out the routine it doesn't
+/// name, which jumps to one nothing defines, so the program only links when
+/// it's left out.
+#[test]
+fn runs_a_native_written_in_assembly_where_int_has_16_bits() {
+    if !has_z88dk() {
+        eprintln!("skipping: no docker with the {IMAGE} image");
+        return;
+    }
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/assembly_natives");
+    let z80 = generate_for_z80(&source, "z80", "assembly_natives_z88dk");
+
+    for file in ["sevens_z80.asm", "natives.h"] {
+        fs::copy(source.join(file), z80.join(file)).expect("the assembly");
+    }
+
+    let uses = fs::read_to_string(z80.join("croft_uses.inc")).expect("the uses file");
+    assert!(
+        uses.ends_with("\nDEFC CROFT_USES_add_seven = 1\n"),
+        "{uses}"
+    );
+
+    let found = run_on_z88dk_linking(&z80, "sevens_z80.asm", &[""]);
+
+    assert_eq!(found, vec![(Some(0), "12".to_string())]);
+
+    fs::remove_dir_all(z80).ok();
+}
+
 /// Builds the C in the folder for a ZX Spectrum, keeping a link map, and
 /// runs it on `rom.bin`, a stand-in for the Spectrum's ROM, in
 /// `z88dk-ticks`, keeping what it printed in `printed` and how it exited in
