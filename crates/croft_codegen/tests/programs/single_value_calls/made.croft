@@ -2,7 +2,8 @@
 // more than the 32 characters a plain `String` has room for. The call
 // writes its value straight into the type's own `value`, in the room it
 // has there, as `Line { value: text }` does, so none of them is cut on
-// the way. Enum variants, `Some` and `Ok` hold the same long values.
+// the way. Enum variants, `Some` and `Ok` hold the same long values, and
+// a variant's list keeps its strings in the room their `Length` gives.
 module made
 
 import { to_bytes } from std.text
@@ -25,6 +26,7 @@ struct Score: Int & Range(0, 999)
 
 enum Message {
   Ping(token: String & Length(0, 90))
+  Many(items: List<String & Length(0, 60)> & Length(0, 3))
   Quit
 }
 
@@ -38,6 +40,7 @@ fn check(ok: Bool): Result<Unit, WrongAnswer> {
 fn token_of(message: Message): String & Length(0, 90) {
   match message {
     Ping(token) -> token
+    Many(items) -> items.get(1).unwrap_or("")
     Quit -> ""
   }
 }
@@ -90,6 +93,7 @@ fn run(): Result<Unit, WrongAnswer> {
 
   let token: String & Length(0, 90) = "a token that runs well past the thirty two characters"
   check(token_of(Message.Ping(token: token)) == token)?
+  check(token_of(Message.Many(items: parts)) == part)?
 
   check(maybe(Line(text)).unwrap_or(Line("")).value == text)?
   check(okay(Line(text)).unwrap_or(Line("")).value == text)?
