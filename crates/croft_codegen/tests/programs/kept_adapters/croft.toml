@@ -1,0 +1,8 @@
+[package]
+name = "kept_adapters"
+
+[target.test]
+main = "labels.run"
+
+[target.test.adapters]
+labels."*" = "native_labels.*"

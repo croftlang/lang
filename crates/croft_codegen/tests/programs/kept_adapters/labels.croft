@@ -1,0 +1,33 @@
+// An adapter whose body is one `native` call is written where its port is
+// called, unless some other call leaves it something to check: then its
+// function is kept for that call, and every call calls it. `label` is
+// given a column it has to check once, so both of its calls call its
+// function, and `mark`, which never has anything to check, is written in
+// place at both of its calls.
+module labels
+
+import { arguments } from std.console
+
+@export
+struct Paint {
+  ink: Int & Range(0, 15)
+  paper: Int & Range(0, 15)
+}
+
+@export
+@port
+fn label(column: Int & Range(0, 39), text: String & Length(0, 12), paint: Paint)
+
+@export
+@port
+fn mark(column: Int & Range(0, 39), paint: Paint)
+
+const PLAIN: Paint = Paint { ink: 1, paper: 0 }
+
+@export
+fn run() {
+  label(1, "Start", PLAIN)
+  mark(2, PLAIN)
+  label(arguments().length() * 10, "Given", PLAIN)
+  mark(3, PLAIN)
+}
