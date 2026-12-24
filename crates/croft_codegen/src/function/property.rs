@@ -153,10 +153,11 @@ impl<'g, 'a> Writer<'g, 'a> {
         let inner_type = self.type_of(inner, None);
 
         if is_string(&inner_type) && matches!(field, "length" | "is_empty") {
-            let text = self.view(inner);
+            let (text, held) = self.bounded_view(inner);
+            let held = self.text_held(&text, held);
 
             return match field {
-                "length" => self.length_of(&text, &inner_type),
+                "length" => self.length_of(&text, &held),
                 _ => format!("({text}.length == 0)"),
             };
         }
