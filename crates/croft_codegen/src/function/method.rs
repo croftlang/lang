@@ -283,7 +283,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         if let Some(body) = self
             .gen
             .inline_native(&adapter, name, &literal_names)
-            .filter(|_| !checked_inside && !kept)
+            .filter(|_| !checked_inside && (!kept || !literal_names.is_empty()))
         {
             let names = self.gen.adapter_parameter_names(&adapter, name);
             return self.may_wait(|writer| {
