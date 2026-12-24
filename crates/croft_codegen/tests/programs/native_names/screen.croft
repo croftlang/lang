@@ -10,7 +10,8 @@ enum Speed { Slow, Fast }
 
 let mut speed: Speed = Speed.Slow
 
-// Copies its string, so it stays a function, which would be `screen_setup`.
+// Hands its string whole to C, so a call that passes a literal calls
+// `screen_setup` where it's made, with the literal as it's written.
 @adapter(main.setup, native: "screen.c")
 fn setup(name: String & Length(0, 32)) {
   native screen_setup(name)

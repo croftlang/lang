@@ -1,0 +1,43 @@
+// Ports whose adapters hand a string to plain C, called with string
+// literals and with strings Croft makes. A literal is already a C string,
+// so a call passing one calls C straight away, with no copy; any other
+// string is copied into a C string in the adapter's function.
+module terminal
+
+import { print } from std.console
+
+@export
+@port
+fn write(text: String & Length(0, 2000))
+
+@export
+@port
+fn label(count: Int & Range(0, 100), name: String & Length(0, 8)): Int
+
+@export
+@port
+fn set_key(character: String & Length(1, 1), tile: Int & Range(0, 255))
+
+@export
+@port
+fn count(): Int
+
+@export
+fn run() {
+  write("Hello\n")
+
+  let made = "{count()} made\n"
+  write(made)
+
+  // A literal and a count it proves is in its `Range`.
+  print("{label(7, "ab")}")
+
+  // A count it can't prove: the adapter's function checks it.
+  print("{label(count(), "abc")}")
+
+  // Every call passes a literal, so the adapter has no function left.
+  set_key("#", 35)
+  set_key(".", 46)
+
+  write("Goodbye\n")
+}

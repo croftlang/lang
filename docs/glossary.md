@@ -1441,7 +1441,10 @@ header serves every target, whatever `Range` a target's constants give a
 number. A plain enum's numbers each have a `#define` in `program.h`, such as
 `snake_Tile_Head`.
 
-A string literal is passed as it's written. Any other string is copied into
+A string literal is passed as it's written, and so is one a port call
+passes, as in `write("\n")`, when the adapter only hands that parameter
+whole to C and leaves nothing to check: C is called where the port is,
+with no copy. Any other string is copied into
 room for its most length and a NUL, and the most length comes from a
 `Length` on the port's parameter, `message: String & Length(0, 40)`. A
 string whose most length the compiler can't tell is a `croft check` error

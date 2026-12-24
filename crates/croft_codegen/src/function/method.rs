@@ -11,7 +11,7 @@ use super::block::is_plain_read;
 use super::interpolation::digits_function;
 use super::range::{is_atom, Span};
 use super::{Into, Writer};
-use crate::names::c_name;
+use crate::names::{c_name, c_string, LONGEST_C_STRING};
 use crate::program::constraints::{CheckPlace, Checked};
 use crate::program::proven_ranges::{KNOWN, PROVEN};
 use crate::types::bounds::{is_bytes, is_string};
@@ -270,21 +270,29 @@ impl<'g, 'a> Writer<'g, 'a> {
         }
 
         // An adapter whose body only calls native C is written here, when
-        // it leaves nothing to check: one C call fewer. When another call
-        // leaves something to check, the function is kept for it anyway,
-        // so this call calls it too: written here, the `native` call would
-        // take each string apart and read each field at every call, which
-        // costs more than the call does.
+        // it leaves nothing to check: one C call fewer. A string literal
+        // the call passes is handed to C as it's written, with no copy.
+        // When another call leaves something to check, the function is
+        // kept for it anyway, so this call calls it too: written here, the
+        // `native` call would take each string apart and read each field at
+        // every call, which costs more than the call does.
         let kept = self.gen.kept_operations.borrow().contains(&operation);
+        let literals = self.literal_strings(&adapter, name, arguments, &parameters);
+        let literal_names: Vec<String> = literals.iter().map(|(n, _)| n.clone()).collect();
 
         if let Some(body) = self
             .gen
-            .inline_native(&adapter, name)
-            .filter(|_| !checked_inside && !kept)
+            .inline_native(&adapter, name, &literal_names)
+            .filter(|_| !checked_inside && (!kept || !literal_names.is_empty()))
         {
             let names = self.gen.adapter_parameter_names(&adapter, name);
             return self.may_wait(|writer| {
-                writer.native_here(&adapter, body, (&names, &parameters), passed, &result, into)
+                let here = AdapterParameters {
+                    names: &names,
+                    types: &parameters,
+                    literals: &literals,
+                };
+                writer.native_here(&adapter, body, here, passed, &result, into)
             });
         }
 
@@ -318,16 +326,44 @@ impl<'g, 'a> Writer<'g, 'a> {
         others || ranges_left || !expected.result_constraints.is_empty()
     }
 
+    /// The string parameters of `adapter`'s `operation` this call passes a
+    /// string literal C can take as it's written, and which the adapter only
+    /// hands whole to C, by the adapter's names, each with its C literal.
+    fn literal_strings(
+        &self,
+        adapter: &Resolved,
+        operation: &str,
+        arguments: &[Argument],
+        parameters: &[(String, Type)],
+    ) -> Vec<(String, String)> {
+        let names = self.gen.adapter_parameter_names(adapter, operation);
+        let port_names: Vec<String> = parameters.iter().map(|(n, _)| n.clone()).collect();
+        let values = self.ordered(arguments, &port_names);
+
+        (names.into_iter().zip(parameters).zip(values))
+            .filter_map(|((name, (_, ty)), value)| {
+                let ExprKind::String(text) = &value?.kind else {
+                    return None;
+                };
+
+                let plain = text.len() <= LONGEST_C_STRING && !text.contains('\0');
+                let whole = self.gen.passes_whole(adapter, operation, &name);
+
+                (is_string(ty) && plain && whole).then(|| (name, c_string(text)))
+            })
+            .collect()
+    }
+
     /// `body`, the `native` call adapter function `adapter` is made of,
-    /// written where its port is called: each of its parameters, named
-    /// `names` in C and typed as `parameters` says, stands for what the call
-    /// passes it. A check of what C gives back names the adapter, as it
-    /// does in the adapter's own function.
+    /// written where its port is called: each of its `parameters` stands
+    /// for what the call passes it, and one passed a literal is given to C
+    /// as it's written. A check of what C gives back names the adapter, as
+    /// it does in the adapter's own function.
     fn native_here(
         &mut self,
         adapter: &Resolved,
         body: &Expr,
-        (names, parameters): (&[String], &[(String, Type)]),
+        parameters: AdapterParameters<'_>,
         passed: Vec<String>,
         result: &Type,
         into: Into<'_>,
@@ -338,8 +374,20 @@ impl<'g, 'a> Writer<'g, 'a> {
 
         self.push_scope();
 
-        for ((name, (_, ty)), c) in names.iter().zip(parameters).zip(passed) {
+        let mut literal_views = Vec::new();
+
+        let AdapterParameters {
+            names,
+            types,
+            literals,
+        } = parameters;
+
+        for ((name, (_, ty)), c) in names.iter().zip(types).zip(passed) {
+            let literal = literals.iter().find(|(n, _)| n == name);
+
             let value = match self.gen.is_scalar(ty) || is_string(ty) || is_bytes(ty) {
+                // A literal is only ever handed to C whole, as itself.
+                true if literal.is_some() => c,
                 // A string or `Bytes` worked out from more than a name is
                 // kept in a view first, since the body may read it twice, as
                 // `path.to_bytes()` and `path.length()`.
@@ -357,6 +405,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                 false => format!("(*{c})"),
             };
 
+            if let Some((_, text)) = literal {
+                literal_views.push(value.clone());
+                self.c_strings.insert(value.clone(), text.clone());
+            }
+
             self.bind(name, value, ty.clone());
         }
 
@@ -364,6 +417,10 @@ impl<'g, 'a> Writer<'g, 'a> {
         let c = self.native_into(&function.name, arguments, Some(result), into);
         self.label = label;
         self.pop_scope();
+
+        for view in literal_views {
+            self.c_strings.remove(&view);
+        }
 
         c
     }
@@ -655,4 +712,13 @@ pub(super) fn cast(ty: &str, c: &str) -> String {
     } else {
         format!("({ty}) ({c})")
     }
+}
+
+/// The parameters of an adapter's `native` call written where its port is
+/// called: their C `names`, their `types` as the port gives them, and the
+/// string parameters the call passes a literal, each with its C literal.
+struct AdapterParameters<'p> {
+    names: &'p [String],
+    types: &'p [(String, Type)],
+    literals: &'p [(String, String)],
 }

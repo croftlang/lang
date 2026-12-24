@@ -8978,8 +8978,9 @@ fn calls_plain_c_for_each_kind_of_value() {
         // A literal string is passed as it's written.
         "    t_13 = shelf_title_length(\"Sam and the Scientists\");\n",
         "    shelf_bigger(&t_37, &t_38);\n",
-        // A string is copied with room for its port's `Length` and a NUL.
-        "void native_shelf_greet(croft_string_view p_name, croft_int *out)\n{\n    char s[9];\n",
+        // A literal handed whole to C is passed as it's written, where the
+        // port is called, with no copy.
+        "    t_9 = shelf_greet(\"Sam\");\n",
         // A string result is copied up to the result's `Length`.
         "    s = shelf_name();\n    n = s == 0 ? 0 : strlen(s);\n    if (n > sizeof ((*out).text)) {\n",
         // `Bytes` are written straight into the result, with as much room
@@ -9434,8 +9435,7 @@ fn keeps_croft_names_clear_of_the_natives() {
     for line in [
         "    screen_clear(255);\n",
         "    screen_clear(7);\n",
-        "    screen_setup(s);\n",
-        "void croft_own_screen_setup(croft_string_view p_name, croft_unit *out)\n{\n",
+        "    screen_setup(\"Sam\");\n",
         "void croft_own_screen_frames(croft_int *out)\n{\n",
         "croft_int croft_own_screen_count = 0;\n",
     ] {
@@ -9504,6 +9504,77 @@ fn makes_single_value_types_in_their_own_room() {
 
     assert!(!program.contains("longer than 32 characters"), "{program}");
     assert!(!program.contains("croft_string t"), "{program}");
+
+    fs::remove_dir_all(output).ok();
+}
+
+/// A string literal is already a C string, so a port call passing one to an
+/// adapter whose body only hands it to C calls C where the port is called,
+/// with the literal as it's written: no copy into a buffer of its port's
+/// `Length` and no check of a `Length` the literal is known to keep. A call
+/// passing any other string, or leaving a `Range` for the adapter to check,
+/// still calls the adapter's function, which copies and checks as before,
+/// and an adapter only ever passed literals has no function left.
+#[test]
+fn passes_a_string_literal_to_c_with_no_copy() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/native_literals");
+    let output = generate(&source, "test", "native_literals");
+
+    let program = fs::read_to_string(output.join("program.c")).unwrap();
+
+    for line in [
+        // Literals go straight to C.
+        "    terminal_write(\"Hello\\n\");\n",
+        " = terminal_label(7, \"ab\");\n",
+        "    terminal_set_key(\"#\", 35);\n",
+        "    terminal_set_key(\".\", 46);\n",
+        "    terminal_write(\"Goodbye\\n\");\n",
+        // A string Croft made is copied in the adapter's function.
+        "    native_terminal_write(CROFT_VIEW(",
+        "void native_terminal_write(croft_string_view p_text, croft_unit *out)\n{\n    char s[2001];\n",
+        // A count the call can't prove is checked in the adapter's function,
+        // so that call keeps it, literal and all.
+        "    native_terminal_label(t_",
+        "CROFT_CHECK(((unsigned long) p_count <= 100UL), \"label: count must satisfy Range(0, 100)\");",
+    ] {
+        assert!(program.contains(line), "{line} in:\n{program}");
+    }
+
+    for left_out in [
+        "native_terminal_write(croft_string_view_from(",
+        "native_terminal_label(7,",
+        "native_terminal_set_key",
+    ] {
+        assert!(!program.contains(left_out), "{left_out} in:\n{program}");
+    }
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    fs::copy(source.join("natives.c"), output.join("natives.c")).unwrap();
+    fs::copy(source.join("natives.h"), output.join("natives.h")).unwrap();
+
+    let built = compile(
+        &output,
+        &["croft_runtime.c", "program.c", "natives.c", "-o", "program"],
+    );
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let ran = std::process::Command::new(output.join("program"))
+        .output()
+        .expect("it runs");
+
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "Hello\n5 made\n702\n503\n#=35 1\n.=46 1\nGoodbye\n"
+    );
+    assert!(ran.status.success());
 
     fs::remove_dir_all(output).ok();
 }

@@ -579,6 +579,15 @@ impl<'g, 'a> Writer<'g, 'a> {
             }
         }
 
+        // A literal passed to an adapter written where its port is called.
+        if let ExprKind::Name(name) = &value.kind {
+            let bound = self.lookup(name).map(|(c, _)| c);
+
+            if let Some(text) = bound.and_then(|c| self.c_strings.get(&c)) {
+                return text.clone();
+            }
+        }
+
         let (c, ty) = self.bounded_view(value);
 
         // A parameter borrows the caller's string, so only its `Length`

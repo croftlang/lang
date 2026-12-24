@@ -291,6 +291,16 @@ impl<'a> Generator<'a> {
         !length.each && length.name.text() == "Length" && low == Some(0)
     }
 
+    /// Whether the body of `adapter`'s `operation` only ever hands its
+    /// parameter `name` whole to C. A literal read any other way, as
+    /// `path.to_bytes()` and `path.length()`, would be worked out again at
+    /// each read, so only one passed whole is given to C as it's written.
+    pub fn passes_whole(&self, adapter: &Resolved, operation: &str, name: &str) -> bool {
+        let body = self.operation_body(adapter, operation);
+
+        body.is_some_and(|body| only_passed_whole(body, name))
+    }
+
     /// The body of `adapter`'s `operation`, when it has one.
     fn operation_body(&self, adapter: &Resolved, operation: &str) -> Option<&'a Expr> {
         let context = self.program.contexts.get(&adapter.context)?;
@@ -342,8 +352,16 @@ impl<'a> Generator<'a> {
     /// `operation`, when it can be written where the port is called rather
     /// than as a function: one that copies no string into a C string, and
     /// gives back no string or `Bytes`, so it's smaller written in place.
-    /// Every argument is a parameter, a constant or a literal.
-    pub fn inline_native(&self, adapter: &Resolved, operation: &str) -> Option<&'a Expr> {
+    /// Every argument is a parameter, a constant or a literal. `literals`
+    /// names the string parameters the call passes a string literal that
+    /// the body only hands whole to C (see `passes_whole`), which C takes
+    /// as it's written, so handing one to C copies nothing.
+    pub fn inline_native(
+        &self,
+        adapter: &Resolved,
+        operation: &str,
+        literals: &[String],
+    ) -> Option<&'a Expr> {
         let body = self.operation_body(adapter, operation)?;
 
         let ExprKind::Native(_, arguments) = &body.kind else {
@@ -355,6 +373,7 @@ impl<'a> Generator<'a> {
 
             match &argument.value.kind {
                 ExprKind::String(_) => true,
+                ExprKind::Name(name) if literals.contains(name) => true,
                 _ if ty == Some(&Type::String) => false,
                 ExprKind::Name(_) | ExprKind::Int(_) | ExprKind::Bool(_) => true,
                 _ => is_plain_argument(&argument.value),
@@ -404,6 +423,28 @@ fn only_told_length(body: &Expr, name: &str) -> bool {
     });
 
     read == told
+}
+
+/// Whether every use of the parameter `name` in `body` is a whole argument
+/// of a `native` call.
+fn only_passed_whole(body: &Expr, name: &str) -> bool {
+    let is_name = |value: &Expr| matches!(&value.kind, ExprKind::Name(n) if n == name);
+
+    let (mut read, mut whole) = (0, 0);
+
+    any_expr(body, &mut |value| {
+        if is_name(value) {
+            read += 1;
+        }
+
+        if let ExprKind::Native(_, arguments) = &value.kind {
+            whole += arguments.iter().filter(|a| is_name(&a.value)).count();
+        }
+
+        false
+    });
+
+    read == whole
 }
 
 /// Whether `value` holds a `native` call anywhere.
