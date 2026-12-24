@@ -1,0 +1,77 @@
+// Functions giving back an `Option` don't clear it first: `Some(x)` writes
+// the flag and the value, and `None` of a plain value writes only the flag,
+// since nothing reads the value of a `None`. `None` of a record still
+// clears it, and so does any `Result`, since `Ok` and `Err` each leave a
+// field unset.
+import { arguments, print } from std.console
+
+enum Key { A, B }
+
+error Lost
+
+struct Spot {
+  x: Int & Range(0, 9)
+  y: Int & Range(0, 9)
+}
+
+fn pick(n: Int): Option<Key> {
+  if n > 0 {
+    Some(Key.B)
+  }
+
+  None
+}
+
+fn scale(n: Int): Option<Float> {
+  if n > 1 {
+    Some(1.5)
+  }
+
+  None
+}
+
+fn spot(n: Int): Option<Spot> {
+  if n > 2 {
+    Some(Spot { x: 1, y: 2 })
+  }
+
+  None
+}
+
+fn tried(n: Int): Result<Key, Lost> {
+  if n > 3 {
+    Ok(Key.A)
+  }
+
+  Err(Lost)
+}
+
+fn main() {
+  let n = arguments().length()
+  let picked = pick(n)
+  let again = pick(n)
+
+  match picked {
+    Some(_) -> print("some")
+    None -> print("none")
+  }
+
+  if picked == again {
+    print("same")
+  }
+
+  match scale(n) {
+    Some(value) -> print("{value}")
+    None -> print("no scale")
+  }
+
+  match spot(n) {
+    Some(s) -> print("{s.x} {s.y}")
+    None -> print("no spot")
+  }
+
+  match tried(n) {
+    Ok(_) -> print("ok")
+    Err(_) -> print("lost")
+  }
+}

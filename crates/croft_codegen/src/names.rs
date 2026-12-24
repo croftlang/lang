@@ -312,6 +312,26 @@ impl<'a> Generator<'a> {
             .iter()
             .all(|variant| variant.fields.is_empty())
     }
+
+    /// Whether making a value of `ty` writes all of it: a number, flag or
+    /// plain enum, or a record of only those. A string, list or error has
+    /// room it may leave unwritten.
+    pub fn is_written_whole(&self, ty: &Type) -> bool {
+        if self.model.is_error(ty) {
+            return false;
+        }
+
+        if self.is_scalar(ty) {
+            return true;
+        }
+
+        let Type::Named(named) = self.canonical(ty) else {
+            return false;
+        };
+
+        named.kind == SymbolKind::Value
+            && (self.struct_fields(&named).iter()).all(|(_, field, _)| self.is_written_whole(field))
+    }
 }
 
 #[cfg(test)]

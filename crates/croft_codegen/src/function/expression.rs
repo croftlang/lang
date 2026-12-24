@@ -332,6 +332,12 @@ impl<'g, 'a> Writer<'g, 'a> {
             // write every page of its room.
             if matches!(ty, Type::Option(_)) && self.gen.is_large(ty) {
                 self.clear_unset(target, ty);
+            } else if self.is_plain_option(ty) {
+                // An option of a plain value is only read past its flag
+                // when it's set: matching, comparing and hashing it all
+                // test `some` first. So `None` writes only the flag, which
+                // is smaller than a call that clears it.
+                self.line(format!("{target}.some = 0;"));
             } else if matches!(ty, Type::Option(_)) {
                 self.line(format!("croft_clear(&{target}, sizeof ({target}));"));
             } else {
@@ -379,6 +385,16 @@ impl<'g, 'a> Writer<'g, 'a> {
             self.note_result(target, ty);
             self.line(format!("{target} = {c};"));
         }
+    }
+
+    /// Whether `ty` is an option of a plain value C keeps as a number,
+    /// flag or pointer, which nothing reads while it's `None`.
+    fn is_plain_option(&self, ty: &Type) -> bool {
+        let Type::Option(item) = ty else {
+            return false;
+        };
+
+        self.gen.is_scalar(item) && !self.gen.model.is_error(item)
     }
 
     /// Whether `value` is `[]` for a list or set of `ty`, `[:]` for a map, or

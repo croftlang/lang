@@ -3933,6 +3933,73 @@ fn writes_clearing_into_the_program() {
     fs::remove_dir_all(output).ok();
 }
 
+/// A function giving back an `Option` doesn't clear the whole of it before
+/// writing it: `Some(x)` writes the flag and the value, and `None` of a
+/// plain value writes only the flag, since nothing reads the value of a
+/// `None`. `Some` of a record of numbers writes both fields too. `None` of
+/// a record still clears it, and so does a `Result`, whose `Ok` and `Err`
+/// each leave a field unwritten.
+#[test]
+fn writes_an_option_result_without_clearing_it() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/option_results");
+    let output = generate(&source, "test", "option_results");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let function = |name: &str| {
+        let start = program
+            .find(&format!("void option_results_{name}("))
+            .expect("the function");
+        let end = program[start..].find("\n}\n").expect("its end");
+        program[start..start + end].to_string()
+    };
+
+    for (name, value) in [("pick", "option_results_Key_B"), ("scale", "1.5")] {
+        let body = function(name);
+
+        assert!(!body.contains("croft_clear"), "{body}");
+        assert!(
+            body.contains(&format!(
+                "        (*out).some = 1;\n        (*out).value = {value};\n        return;\n    }}\n    (*out).some = 0;"
+            )),
+            "{body}"
+        );
+        assert!(body.ends_with("(*out).some = 0;"), "{body}");
+    }
+
+    let spot = function("spot");
+    assert_eq!(spot.matches("croft_clear").count(), 1, "{spot}");
+
+    let tried = function("tried");
+    assert_eq!(tried.matches("croft_clear").count(), 2, "{tried}");
+
+    if !has_c_compiler() {
+        return;
+    }
+
+    let built = compile(&output, &["croft_runtime.c", "program.c", "-o", "program"]);
+
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    for (arguments, printed) in [
+        (vec![], "none\nsame\nno scale\nno spot\nlost\n"),
+        (vec!["a", "b", "c", "d"], "some\nsame\n1.5\n1 2\nok\n"),
+    ] {
+        let ran = std::process::Command::new(output.join("program"))
+            .args(&arguments)
+            .output()
+            .expect("it runs");
+
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), printed);
+        assert!(ran.status.success());
+    }
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// `croft_string_code_at` and `croft_bytes_get` are written into the
 /// program's own `program.c` too, so the C compiler can inline the read of
 /// each character or byte in a loop over a long text.

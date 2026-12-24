@@ -146,9 +146,16 @@ impl<'g, 'a> Writer<'g, 'a> {
                 });
 
                 // With no strings to bound, the value is made straight in place.
+                // `Some(x)` of a value it writes all of writes both of an
+                // option's fields, so it isn't cleared first. `Ok` and `Err`
+                // leave the other of a result's value and error unwritten,
+                // so a result still is.
                 if unbounded(&inner) == self.gen.narrowest(&unbounded(&inner)) {
                     let made = failing.cloned().unwrap_or_else(|| ty.clone());
-                    let temp = self.place_for(&made, into);
+                    let temp = match name == "Some" && self.gen.is_written_whole(&inner) {
+                        true => self.place_to_fill(&made, into),
+                        false => self.place_for(&made, into),
+                    };
                     self.line(format!("{temp}.{flag} = {on};"));
                     self.value_into(&format!("{temp}.{field}"), &argument.value, &inner);
                     return temp;
