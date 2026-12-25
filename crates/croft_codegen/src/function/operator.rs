@@ -229,7 +229,7 @@ impl<'g, 'a> Writer<'g, 'a> {
         let number = if is_place(left_c) {
             widened
         } else {
-            let c_type = if widened == left_c {
+            let c_type = if widened == left_c && !self.is_long(left, left_c) {
                 "int"
             } else {
                 "croft_int"
