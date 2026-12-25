@@ -67,6 +67,12 @@
 #define CROFT_SERVER_SEND_TIMEOUT 30000UL
 #endif
 
+/* How long, in milliseconds, and how many bytes a refused client's
+   connection is read for after its answer, throwing what comes away,
+   before it closes. */
+#define DRAIN_TIME 500UL
+#define DRAIN_ROOM 262144UL
+
 /* The most a request's line and headers take, before its body. */
 #define HEAD_ROOM 8192
 
@@ -99,13 +105,15 @@
 
 /* What a connection is doing: open for requests, sending an answer's head
    and first part, between the parts of a body `begin` started, sending
-   one of those parts, or sending the head, then the body, of a file. */
+   one of those parts, sending the head, then the body, of a file, or
+   throwing away what's left of a refused request before it closes. */
 #define OPEN 0
 #define SENDING 1
 #define STREAMING 2
 #define PART 3
 #define FILE_HEAD 4
 #define FILE_BODY 5
+#define DRAINING 6
 
 /* The longest path `send_file` opens. */
 #define PATH_ROOM 4095
@@ -124,7 +132,9 @@
    after it, and whether the body is left out, as for `head`. It also keeps
    the file `send_file` is sending, the slot of the task that read its last
    request, or -1 before any task has read from it, whether that request is
-   still to be answered, and when it was accepted. */
+   still to be answered, and when it was accepted. While it's draining,
+   `owed` counts the bytes it may still throw away and `drain_until` is when
+   it stops. */
 typedef struct {
     int socket;
     int state;
@@ -141,6 +151,7 @@ typedef struct {
     croft_bool answering;
     char *head;
     unsigned long accepted_at;
+    unsigned long drain_until;
 } connection;
 
 /* How much a connection keeps of what it has read and not handed out yet. */
@@ -388,7 +399,10 @@ static const char *reason(int status)
 }
 
 /* Answers a request the server won't hand out with `status` and no body,
-   as far as one write gets, and closes the connection. */
+   as far as one write gets, and starts closing the connection. Closing
+   it at once, with some of the request still unread, would reset it, and
+   a client can lose the answer to a reset before it reads it. So the
+   connection stops sending and is left draining (see `drain`). */
 static void refuse(connection *open, int status)
 {
     char answer[128];
@@ -397,6 +411,47 @@ static void refuse(connection *open, int status)
 
     if (write(open->socket, answer, (size_t) length) < 0) {
         /* The connection closes either way. */
+    }
+
+    shutdown(open->socket, SHUT_WR);
+    open->state = DRAINING;
+    open->held = 0;
+    open->owed = DRAIN_ROOM;
+    open->drain_until = now_ms() + DRAIN_TIME;
+}
+
+/* Reads and throws away what a refused client still sends, until it
+   closes its side, DRAIN_ROOM bytes have come or DRAIN_TIME has passed,
+   then closes the connection. Waiting for more gives up the task's turn
+   like any other read, so a slow client holds only its own task, and only
+   for DRAIN_TIME. */
+static void drain(connection *open)
+{
+    long count;
+
+    for (;;) {
+        count = (long) read(open->socket, open->in, IN_ROOM);
+
+        if (count > 0) {
+            if ((unsigned long) count >= open->owed) {
+                break;
+            }
+
+            open->owed -= (unsigned long) count;
+            continue;
+        }
+
+        if (count < 0 && errno == EINTR) {
+            continue;
+        }
+
+        if (count == 0 || (errno != EAGAIN && errno != EWOULDBLOCK) || past(open->drain_until)) {
+            break;
+        }
+
+        if (wait_on(open->socket, CROFT_WAIT_READ, 1, open->drain_until)) {
+            return;
+        }
     }
 
     close_connection(open);
@@ -1066,6 +1121,11 @@ void croft_server_read(const std_http_Connection *named, std_http_Request *out)
     close_unread(started_at);
 #endif
 
+    if (open->state == DRAINING) {
+        drain(open);
+        return;
+    }
+
     /* The client asked to close after the last answer, or the last answer
        stopped before its body was all sent. */
     if (open->closing || open->state != OPEN) {
@@ -1089,6 +1149,7 @@ void croft_server_read(const std_http_Connection *named, std_http_Request *out)
             if (refused != 0) {
                 croft_clear(out, sizeof (*out));
                 refuse(open, refused);
+                drain(open);
                 return;
             }
 
@@ -1109,6 +1170,7 @@ void croft_server_read(const std_http_Connection *named, std_http_Request *out)
             /* The rest of the body is still to come. */
         } else if (open->held >= HEAD_ROOM) {
             refuse(open, 431);
+            drain(open);
             return;
         }
 
@@ -1135,6 +1197,7 @@ void croft_server_read(const std_http_Connection *named, std_http_Request *out)
                 close_connection(open);
             } else {
                 refuse(open, 408);
+                drain(open);
             }
 
             return;
