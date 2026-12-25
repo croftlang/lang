@@ -283,9 +283,19 @@ impl<'g, 'a> Writer<'g, 'a> {
                 let known = given.and_then(|given| self.range_of(given));
                 self.check_before_narrowing(owner, field, value, known);
 
-                // A whole number kept in a narrower C type is cast to it.
+                // A whole number kept in a narrower C type is cast to it. An
+                // answer picked with `?:` goes through a local first when
+                // the field is reached through a pointer: cc65 with `-Cl`
+                // reads a narrow parameter from the wrong place on its
+                // stack when it stores such an answer straight there
+                // (croftlang/lang#433).
                 let kept = owner.and_then(|owner| self.gen.narrow_field_type(owner, field));
                 let value = match kept {
+                    Some(c_type) if chooses(value) && is_through_pointer(&target) => {
+                        let chosen = self.raw_variable("chosen", &c_type);
+                        self.line(format!("{chosen} = {};", narrowed(value, &c_type)));
+                        chosen
+                    }
                     Some(c_type) => narrowed(value, &c_type),
                     None => value.to_string(),
                 };
@@ -346,4 +356,25 @@ impl<'g, 'a> Writer<'g, 'a> {
             None => place,
         }
     }
+}
+
+/// The macros in `croft.h` that pick their answer with C's `?:`.
+const CHOOSING_MACROS: [&str; 5] = [
+    "CROFT_MIN(",
+    "CROFT_MAX(",
+    "CROFT_CLAMP(",
+    "CROFT_ABS(",
+    "CROFT_SIGN(",
+];
+
+/// Whether `c` picks its answer with C's `?:`, written out or through one
+/// of `CHOOSING_MACROS`.
+fn chooses(c: &str) -> bool {
+    c.contains('?') || CHOOSING_MACROS.iter().any(|name| c.contains(name))
+}
+
+/// Whether writing to `place`, such as `(*out).count`, goes through a
+/// pointer.
+fn is_through_pointer(place: &str) -> bool {
+    place.contains("(*") || place.contains("->")
 }
