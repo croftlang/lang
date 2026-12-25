@@ -155,6 +155,11 @@ jobs:
       - name: Test
         run: CC65_HOME="$HOME/cc65" cargo test -p croft_codegen --test cc65
 
+      # `croft size` builds a Commodore 64 program with cl65 and reads
+      # its map.
+      - name: Size
+        run: CC65_HOME="$HOME/cc65" cargo test -p croft_cli --test size_cc65
+
   sanitizers:
     name: sanitizers on the generated C
     runs-on: ubuntu-latest

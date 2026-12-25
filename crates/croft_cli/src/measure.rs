@@ -325,12 +325,21 @@ fn z88dk_sizes(map: &str) -> Option<Built> {
     })
 }
 
+/// The sizes from a cc65 map's segment list. Not read yet.
+fn cc65_sizes(_map: &str) -> Option<Built> {
+    None
+}
+
 /// Tests for reading sizes from each toolchain.
 #[cfg(test)]
 mod tests {
     use super::{
-        berkeley_sizes, is_z88dk, mach_o_sizes, math_library, quoted, size_tool, z88dk_sizes, Built,
+        berkeley_sizes, cc65_sizes, is_z88dk, mach_o_sizes, math_library, quoted, size_tool,
+        z88dk_sizes, Built,
     };
+
+    /// The map `cl65 -t c64 -m` wrote for a program that prints a line.
+    const CL65_C64_MAP: &str = include_str!("../tests/maps/cl65_c64.map");
 
     /// Each compiler's `size` sits beside it, with the same prefix.
     #[test]
@@ -450,5 +459,40 @@ mod tests {
                 bss: 0xA298 - 0x9EC6
             })
         );
+    }
+
+    /// A cc65 map lists each segment with its size. The code is every
+    /// segment the program is loaded with that isn't data: the BASIC line
+    /// that starts it, the start-up code, the code, the constants and the
+    /// code that runs once. Data is DATA and INIT. The zero page and the
+    /// file's load address aren't in the program's memory, and BSS here
+    /// sits wholly over the code that runs once, so it takes no more.
+    #[test]
+    fn reads_a_cc65_map() {
+        assert_eq!(
+            cc65_sizes(CL65_C64_MAP),
+            Some(Built {
+                code: 0x00C + 0x033 + 0x51A + 0x060 + 0x0A4,
+                data: 0x071 + 0x02E,
+                bss: 0
+            })
+        );
+    }
+
+    /// BSS past the end of what's loaded takes memory of its own.
+    #[test]
+    fn counts_the_bss_past_what_a_cc65_program_loads() {
+        let map = CL65_C64_MAP.replace(
+            "BSS                   000E59  000E5F  000007  00001",
+            "BSS                   000E59  000FFF  0001A7  00001",
+        );
+
+        assert_eq!(cc65_sizes(&map).map(|built| built.bss), Some(0xFFF - 0xEFC));
+    }
+
+    /// A map with no segment list has nothing to read.
+    #[test]
+    fn needs_a_segment_list_in_a_cc65_map() {
+        assert_eq!(cc65_sizes("Modules list:\n-------------\n"), None);
     }
 }

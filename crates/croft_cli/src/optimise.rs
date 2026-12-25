@@ -57,4 +57,15 @@ mod tests {
             ["--opt-code-size", "-SO3"]
         );
     }
+
+    /// cc65's `cl65` gets options of its own: none when the target doesn't
+    /// say, all its optimisations for speed, and register variables for size.
+    #[test]
+    fn cl65_builds_for_speed_or_size_with_its_own_options() {
+        let cl65 = "cl65 -t c64";
+
+        assert!(optimise_options(cl65, None).is_empty());
+        assert_eq!(optimise_options(cl65, Some(Optimise::Speed)), ["-Oirs"]);
+        assert_eq!(optimise_options(cl65, Some(Optimise::Size)), ["-Or"]);
+    }
 }
