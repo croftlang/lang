@@ -519,9 +519,11 @@ impl<'g, 'a> Writer<'g, 'a> {
     /// operation must be widened to one. A number with no known range is a
     /// `croft_int` already, so the work is done in 32 bits anyway. Otherwise
     /// both sides are narrow and C works in `int`, which is too small unless
-    /// both sides fit one, and the result does too.
+    /// both sides fit one, and the result does too. A side that's a
+    /// `croft_int` already isn't cast again.
     pub fn widened_operation(&self, op: BinaryOp, left: &Expr, right: &Expr, c: String) -> String {
-        let (Some(left), Some(right)) = (self.range_of(left), self.range_of(right)) else {
+        let (Some(left_range), Some(right_range)) = (self.range_of(left), self.range_of(right))
+        else {
             return c;
         };
 
@@ -535,11 +537,11 @@ impl<'g, 'a> Writer<'g, 'a> {
                 | BinaryOp::GreaterEqual
         );
 
-        let fits = left.fits_int()
-            && right.fits_int()
-            && (compares || combine(op, left, right).is_some_and(Span::fits_int));
+        let fits = left_range.fits_int()
+            && right_range.fits_int()
+            && (compares || combine(op, left_range, right_range).is_some_and(Span::fits_int));
 
-        if fits {
+        if fits || self.is_long(left, &c) {
             c
         } else {
             as_long(&c)
@@ -552,8 +554,41 @@ impl<'g, 'a> Writer<'g, 'a> {
         match (self.range_of(operand), self.range_of(whole)) {
             (None, _) => c,
             (Some(_), Some(result)) if result.fits_int() => c,
+            _ if self.is_long(operand, &c) => c,
             _ => as_long(&c),
         }
+    }
+
+    /// Whether `c`, the C for the whole number `value`, is a `croft_int`
+    /// already, so casting it to one changes nothing: a variable declared
+    /// as one, or arithmetic whose answer may not fit an `int`, which is
+    /// always worked out in a `croft_int`. zsdcc works out a cast around a
+    /// difference less a number, such as `(croft_int) (a - 2147483647L) -
+    /// 1` with `a` narrow, as one sum, and it gets the lowest `Int` wrong
+    /// there (croftlang/lang#359), so the cast is left out.
+    pub(super) fn is_long(&self, value: &Expr, c: &str) -> bool {
+        if self
+            .c_types
+            .get(c)
+            .is_some_and(|c_type| c_type == "croft_int")
+        {
+            return true;
+        }
+
+        let arithmetic = match &value.kind {
+            ExprKind::Binary(op, ..) => matches!(
+                op,
+                BinaryOp::Add
+                    | BinaryOp::Subtract
+                    | BinaryOp::Multiply
+                    | BinaryOp::Divide
+                    | BinaryOp::Remainder
+            ),
+            ExprKind::Unary(op, _) => matches!(op, UnaryOp::Negate | UnaryOp::BitNot),
+            _ => false,
+        };
+
+        arithmetic && self.range_of(value).is_some_and(|range| !range.fits_int())
     }
 
     /// The values a whole-number `let` with `constraints` may hold, from

@@ -4088,8 +4088,8 @@ fn works_out_whole_numbers_in_32_bits() {
         "croft_u16 v_big;",
         "CROFT_CHECK(((unsigned long) p_a + 1000UL <= 2000UL), \"ranged_let: let small must satisfy Range(-1000, 1000)\");\n    v_small = p_a;",
         "(*out) = croft_int_add(((croft_int) (v_small * 30) + ((croft_int) v_big * v_big)), 60000L);",
-        "v_last = ((croft_int) ((croft_int) ((croft_int) v_last * 3877) + 29573) % 139968L);",
-        "v_total = croft_int_add(((croft_int) v_total + v_last), p_b);",
+        "v_last = (((v_last * 3877) + 29573) % 139968L);",
+        "v_total = croft_int_add((v_total + v_last), p_b);",
         "(*out) = (((croft_int) v_a - 2147483647L) - 1);",
         "t = croft_int_multiply(p_a, 2);\n    CROFT_CHECK(((unsigned long) t <= 200UL), \"ranged_twice: let twice must satisfy Range(0, 200)\");\n    v_twice = t;\n    (*out) = (v_twice * 100);",
     ] {
