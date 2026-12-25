@@ -1,0 +1,5 @@
+[package]
+name = "narrow_choices"
+
+[target.test]
+main = "choices.run"
