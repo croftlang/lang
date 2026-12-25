@@ -1,0 +1,58 @@
+// `min`, `max` and `clamp` of a narrow parameter and a narrow `let`, given
+// to a narrow field of the result. C picks the answer with `?:`, and cc65
+// with `-Cl` once read the parameter from the wrong place on its stack
+// when that answer was stored straight through the result's pointer (4,
+// not 3), so the answer is held in a local first.
+module choices
+
+import { clamp, max, min } from std.numbers
+
+error WrongAnswer
+
+struct Counter {
+  count: Int & Range(0, 40)
+}
+
+struct Wide {
+  count: Int & Range(0, 1000)
+}
+
+fn check(holds: Bool): Result<Unit, WrongAnswer> {
+  if holds {
+    Ok(Unit)
+  }
+
+  Err(WrongAnswer)
+}
+
+// The digits a counter shows from `column` on, on a 40-column screen.
+fn shown(column: Int & Range(0, 39), digits: Int & Range(0, 5)): Counter {
+  let room = 40 - column
+  Counter { count: min(room, digits) }
+}
+
+fn kept(column: Int & Range(0, 39), digits: Int & Range(0, 40)): Counter {
+  let room = 40 - column
+  Counter { count: clamp(digits, 0, room) }
+}
+
+fn most(column: Int & Range(0, 39), digits: Int & Range(0, 40)): Counter {
+  let room = 40 - column
+  Counter { count: max(room, digits) }
+}
+
+fn wide(column: Int & Range(0, 999), digits: Int & Range(0, 500)): Wide {
+  let room = 1000 - column
+  Wide { count: min(room, digits) }
+}
+
+fn run(): Result<Unit, WrongAnswer> {
+  check(shown(36, 3).count == 3)?
+  check(shown(38, 5).count == 2)?
+  check(kept(36, 3).count == 3)?
+  check(kept(30, 20).count == 10)?
+  check(most(36, 3).count == 4)?
+  check(most(36, 9).count == 9)?
+  check(wide(996, 3).count == 3)?
+  check(wide(600, 450).count == 400)
+}

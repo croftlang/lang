@@ -7116,6 +7116,39 @@ fn clamps_narrow_numbers_in_an_int() {
     fs::remove_dir_all(output).ok();
 }
 
+/// The answer of `min`, `max` or `clamp` given to a narrow field through a
+/// pointer is held in a local first. cc65 with `-Cl` reads a narrow
+/// parameter from the wrong place on its stack when C's `?:` stores its
+/// answer straight through a pointer (croftlang/lang#433).
+#[test]
+fn holds_a_narrow_choice_in_a_local_before_a_field_takes_it() {
+    run_program("narrow_choices");
+
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/narrow_choices");
+    let output = generate(&source, "test", "narrow_choices_c");
+    let program = fs::read_to_string(output.join("program.c")).expect("program.c");
+
+    let shown = function_body(&program, "void choices_shown(");
+    assert!(
+        shown.contains("chosen = (croft_u8) (CROFT_MIN(v_room, p_digits));"),
+        "{shown}"
+    );
+    assert!(shown.contains("(*out).count = chosen;"), "{shown}");
+
+    let kept = function_body(&program, "void choices_kept(");
+    assert!(
+        kept.contains("chosen = (croft_u8) (CROFT_CLAMP(p_digits, 0, v_room));"),
+        "{kept}"
+    );
+    assert!(kept.contains("(*out).count = chosen;"), "{kept}");
+
+    let wide = function_body(&program, "void choices_wide(");
+    assert!(wide.contains("croft_i16 chosen;"), "{wide}");
+    assert!(wide.contains("(*out).count = chosen;"), "{wide}");
+
+    fs::remove_dir_all(output).ok();
+}
+
 /// Constants with constraints: a `Length` sizes a string or list constant,
 /// so text longer than a string holds is kept whole. One made with `max`
 /// or `clamp` is a number in the header, worked out when the program is
