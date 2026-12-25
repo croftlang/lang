@@ -93,6 +93,17 @@ fn ranged_abs(a: Int & Range(-2147483647, 2147483647)): Int {
   abs(a)
 }
 
+// Worked out in one line, `a - 2147483647 - 1` can reach the lowest
+// `Int`. zsdcc once worked it out as a float and got it wrong
+// (croftlang/lang#359), and the same with a longer chain.
+fn ranged_lowest(a: Int & Range(0, 100)): Int {
+  a - 2147483647 - 1
+}
+
+fn ranged_lowest_in_steps(a: Int & Range(0, 100)): Int {
+  a - 1000000000 - 1000000000 - 147483648
+}
+
 fn ranged_get(at: Int & Range(0, 1000)): Int {
   [7, 8, 9].get(at).unwrap_or(-1)
 }
@@ -131,6 +142,12 @@ fn work_out_ranged(operation: String, a: Int, b: Int): Int {
   }
   if operation == "ranged_abs" {
     ranged_abs(a)
+  }
+  if operation == "ranged_lowest" {
+    ranged_lowest(a)
+  }
+  if operation == "ranged_lowest_in_steps" {
+    ranged_lowest_in_steps(a)
   }
   ranged_get(a)
 }

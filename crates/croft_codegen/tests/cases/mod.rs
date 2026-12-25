@@ -103,7 +103,7 @@ pub const REPEAT_COUNTS: [&str; 6] = [
 
 /// The arguments for each run of the `arithmetic` program, the same as its
 /// desktop test in run.rs gives.
-pub const ARITHMETIC: [&str; 96] = [
+pub const ARITHMETIC: [&str; 100] = [
     "add 2147483646 1",
     "add 2147483647 1",
     "subtract -2147483648 1",
@@ -163,6 +163,10 @@ pub const ARITHMETIC: [&str; 96] = [
     "ranged_negate -2147483648",
     "ranged_abs -2147483648",
     "ranged_get -5",
+    "ranged_lowest 0",
+    "ranged_lowest 100",
+    "ranged_lowest_in_steps 0",
+    "ranged_lowest_in_steps 100",
     "ranged_let -1000 46340",
     "ranged_let 934 46340",
     "ranged_let 935 46340",
