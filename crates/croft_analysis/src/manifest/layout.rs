@@ -255,14 +255,15 @@ fn is_host_compiler(name: &str) -> bool {
 
 /// How the compiler called `name` lays out memory, when Croft knows: the
 /// host's own compilers lay it out as the host does, z88dk and SDCC as a
-/// Z80, and a cross-compiler (`m68k-atari-mint-gcc`) as the machine at the
-/// front of its name.
+/// Z80, cc65's `cl65` as a 6502, which is laid out the same, and a
+/// cross-compiler (`m68k-atari-mint-gcc`) as the machine at the front of
+/// its name.
 fn named_layout(name: &str) -> Option<Layout> {
     if is_host_compiler(name) {
         return Some(Layout::host());
     }
 
-    if matches!(name, "zcc" | "sdcc" | "zsdcc" | "sccz80") {
+    if matches!(name, "zcc" | "sdcc" | "zsdcc" | "sccz80" | "cl65") {
         return Some(Layout::Z80);
     }
 

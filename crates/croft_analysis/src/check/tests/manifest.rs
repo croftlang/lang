@@ -509,6 +509,8 @@ fn a_target_lays_out_memory_as_its_compiler_does() {
         ("m68k-elf-gcc", Some((4, 2, 2))),
         ("zcc +zx -compiler=sdcc -SO3", Some((2, 1, 1))),
         ("sdcc -mz80", Some((2, 1, 1))),
+        ("cl65 -t c64", Some((2, 1, 1))),
+        ("~/opt/cc65/bin/cl65 -t plus4 -Or", Some((2, 1, 1))),
         (
             "docker run --rm -v \"$PWD\":/src -w /src z88dk/z88dk zcc +zx",
             Some((2, 1, 1)),

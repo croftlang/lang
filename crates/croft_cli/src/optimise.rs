@@ -3,7 +3,7 @@
 
 use croft_analysis::Optimise;
 
-use crate::measure::is_z88dk;
+use crate::measure::{is_cc65, is_z88dk};
 
 /// The options `croft run` and `croft size` give `compiler` for a target's
 /// `optimise`. GCC and Clang build for speed with `-O3` and for size with
@@ -13,7 +13,21 @@ use crate::measure::is_z88dk;
 /// it builds for speed with that alone; `--opt-code-speed` made most of them
 /// bigger and slower. It builds for size with `--opt-code-size` as well.
 /// When the target doesn't say, it gets none, as before.
+///
+/// cc65's `cl65` takes neither GCC's options nor z88dk's, and stops at
+/// `-O2` with "Unknown option". It builds for speed with all its
+/// optimisations, `-Oirs`, and for size with register variables, `-Or`, as
+/// Air's Commodore builds do, since inlining makes code bigger. When the
+/// target doesn't say, it gets none.
 pub fn optimise_options(compiler: &str, optimise: Option<Optimise>) -> &'static [&'static str] {
+    if is_cc65(compiler) {
+        return match optimise {
+            None => &[],
+            Some(Optimise::Speed) => &["-Oirs"],
+            Some(Optimise::Size) => &["-Or"],
+        };
+    }
+
     if is_z88dk(compiler) {
         return match optimise {
             None => &[],
@@ -56,5 +70,16 @@ mod tests {
             optimise_options(zcc, Some(Optimise::Size)),
             ["--opt-code-size", "-SO3"]
         );
+    }
+
+    /// cc65's `cl65` gets options of its own: none when the target doesn't
+    /// say, all its optimisations for speed, and register variables for size.
+    #[test]
+    fn cl65_builds_for_speed_or_size_with_its_own_options() {
+        let cl65 = "cl65 -t c64";
+
+        assert!(optimise_options(cl65, None).is_empty());
+        assert_eq!(optimise_options(cl65, Some(Optimise::Speed)), ["-Oirs"]);
+        assert_eq!(optimise_options(cl65, Some(Optimise::Size)), ["-Or"]);
     }
 }

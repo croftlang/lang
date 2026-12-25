@@ -1,0 +1,29 @@
+Modules list:
+-------------
+croft_runtime.c.2550.0.o:
+    CODE              Offs=000000  Size=0000D4  Align=00001  Fill=0000
+    DATA              Offs=000000  Size=000004  Align=00001  Fill=0000
+program.c.2550.1.o:
+    CODE              Offs=0000D4  Size=000058  Align=00001  Fill=0000
+    RODATA            Offs=000000  Size=000006  Align=00001  Fill=0000
+Segment list:
+-------------
+Name                   Start     End    Size  Align
+----------------------------------------------------
+ZEROPAGE              000002  00001B  00001A  00001
+LOADADDR              0007FF  000800  000002  00001
+EXEHDR                000801  00080C  00000C  00001
+STARTUP               00080D  00083F  000033  00001
+CODE                  000840  000D59  00051A  00001
+RODATA                000D5A  000DB9  000060  00001
+DATA                  000DBA  000E2A  000071  00001
+INIT                  000E2B  000E58  00002E  00001
+BSS                   000E59  000E5F  000007  00001
+ONCE                  000E59  000EFC  0000A4  00001
+
+
+Exports list by name:
+---------------------
+BSOUT                     00FFD2 RLA    CHROUT                    00FFD2 RLA    
+CKOUT                     00FFC9 RLA    CLRCH                     00FFCC RLA    
+OPEN                      00FFC0 RLA    READST                    00FFB7 RLA

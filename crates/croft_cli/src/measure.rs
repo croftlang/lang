@@ -1,7 +1,8 @@
 //! Measuring a program's code and static data by building it with the C
 //! compiler a target names with `cc` in `croft.toml`, for `croft size`.
 //! A GCC or Clang build is read with the `size` tool beside the compiler,
-//! and a z88dk build with the map file `zcc -m` writes.
+//! a z88dk build with the map file `zcc -m` writes, and a cc65 build with
+//! the map file `cl65 -m` writes.
 
 use std::fs;
 use std::path::Path;
@@ -79,8 +80,43 @@ pub fn measure(output: &Output, cc: &str) -> Result<Built, String> {
         });
     }
 
+    if is_cc65(cc) {
+        let map = format!("{PROGRAM_FILE}.map");
+
+        let links: Vec<&str> = (libraries.link.iter().map(String::as_str))
+            .chain(math_library(cc, output.uses_float, output.uses_math))
+            .collect();
+
+        let arguments = format!(
+            "{options} {} -m {map} -o {PROGRAM_FILE}.prg {}",
+            files.join(" "),
+            links.join(" ")
+        );
+
+        build(output, cc, &arguments).map_err(|error| error + &libraries.note(&output.target))?;
+
+        let map = output.folder.join(map);
+        let text = fs::read_to_string(&map).map_err(|error| {
+            format!(
+                "can't read the map `{}` from `{cc}`: {error}",
+                map.display()
+            )
+        })?;
+
+        return cc65_sizes(&text).ok_or_else(|| {
+            format!(
+                "the map `{}` from `{cc}` has no segment list to read the sizes from",
+                map.display()
+            )
+        });
+    }
+
     let size_tool = size_tool(cc).ok_or_else(|| {
-        format!("can't tell which `size` tool goes with `cc = \"{cc}\"`; name a compiler ending in gcc, clang or cc")
+        format!(
+            "can't tell how to measure a program built with `cc = \"{cc}\"`; name a compiler \
+             ending in gcc, clang or cc, which have a `size` tool, or z88dk's `zcc` or cc65's \
+             `cl65`, which write a map"
+        )
     })?;
 
     // Libraries go after the files, since a linker only takes from a
@@ -120,6 +156,16 @@ pub fn is_z88dk(cc: &str) -> bool {
         Path::new(word)
             .file_name()
             .is_some_and(|name| name == "zcc")
+    })
+}
+
+/// Whether `cc` runs cc65's `cl65`, perhaps through another command such
+/// as `docker run`.
+pub fn is_cc65(cc: &str) -> bool {
+    cc.split_whitespace().any(|word| {
+        Path::new(word)
+            .file_name()
+            .is_some_and(|name| name == "cl65")
     })
 }
 
@@ -325,12 +371,121 @@ fn z88dk_sizes(map: &str) -> Option<Built> {
     })
 }
 
+/// A segment in a cc65 map's segment list.
+struct Segment<'a> {
+    /// Its name, such as `CODE`.
+    name: &'a str,
+    /// The address it starts at.
+    start: i64,
+    /// Its bytes.
+    size: i64,
+}
+
+/// What a cc65 segment holds, as `croft size` counts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// Code and constants, loaded with the program.
+    Code,
+    /// Variables with starting values, loaded with the program.
+    Data,
+    /// Variables that start at zero, which take memory but no room in the file.
+    Bss,
+}
+
+/// What the cc65 segment called `name` holds, or nothing when it isn't in
+/// the program's memory: the zero page is the 6502's own first 256 bytes,
+/// and the load address is only in the file. `DATA` and `INIT` are
+/// variables, and any segment called BSS, or ending in it, is cleared.
+/// The rest is loaded with the program as code or constants, as `CODE`,
+/// `RODATA`, `STARTUP`, `LOWCODE`, `ONCE` and the C64's BASIC line that
+/// starts it, `EXEHDR`, are.
+fn cc65_part(name: &str) -> Option<Part> {
+    match name {
+        "ZEROPAGE" | "EXTZP" | "LOADADDR" => None,
+        "DATA" | "INIT" => Some(Part::Data),
+        _ if name.ends_with("BSS") => Some(Part::Bss),
+        _ => Some(Part::Code),
+    }
+}
+
+/// The segments in a cc65 map's segment list, under its heading and the
+/// lines naming its columns: `CODE  000840  000D59  00051A  00001`, its
+/// name, where it starts and ends, its size and its alignment, in hex.
+fn cc65_segments(map: &str) -> Option<Vec<Segment<'_>>> {
+    let mut lines = map
+        .lines()
+        .skip_while(|line| line.trim() != "Segment list:");
+    lines.next()?;
+
+    let rows = lines
+        .skip_while(|line| !line.starts_with("Name"))
+        .skip(2)
+        .take_while(|line| !line.trim().is_empty());
+
+    let segments = rows
+        .map(|line| {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let [name, start, _, size, _] = words[..] else {
+                return None;
+            };
+
+            Some(Segment {
+                name,
+                start: i64::from_str_radix(start, 16).ok()?,
+                size: i64::from_str_radix(size, 16).ok()?,
+            })
+        })
+        .collect::<Option<Vec<Segment>>>()?;
+
+    (!segments.is_empty()).then_some(segments)
+}
+
+/// The sizes from a cc65 map's segment list. cc65 puts BSS over the code
+/// that runs only once at the start, `ONCE`, so only the bytes of BSS past
+/// what's loaded take memory of their own.
+fn cc65_sizes(map: &str) -> Option<Built> {
+    let segments = cc65_segments(map)?;
+
+    let mut built = Built {
+        code: 0,
+        data: 0,
+        bss: 0,
+    };
+
+    let loaded: Vec<(i64, i64)> = (segments.iter())
+        .filter(|segment| matches!(cc65_part(segment.name), Some(Part::Code | Part::Data)))
+        .map(|segment| (segment.start, segment.start + segment.size))
+        .collect();
+
+    for segment in &segments {
+        match cc65_part(segment.name) {
+            Some(Part::Code) => built.code += segment.size,
+            Some(Part::Data) => built.data += segment.size,
+            Some(Part::Bss) => {
+                let end = segment.start + segment.size;
+                let under: i64 = (loaded.iter())
+                    .map(|(from, to)| (end.min(*to) - segment.start.max(*from)).max(0))
+                    .sum();
+
+                built.bss += segment.size - under;
+            }
+            None => {}
+        }
+    }
+
+    Some(built)
+}
+
 /// Tests for reading sizes from each toolchain.
 #[cfg(test)]
 mod tests {
     use super::{
-        berkeley_sizes, is_z88dk, mach_o_sizes, math_library, quoted, size_tool, z88dk_sizes, Built,
+        berkeley_sizes, cc65_sizes, is_z88dk, mach_o_sizes, math_library, quoted, size_tool,
+        z88dk_sizes, Built,
     };
+
+    /// The map `cl65 -t c64 -m` wrote for a program that prints a line.
+    const CL65_C64_MAP: &str = include_str!("../tests/maps/cl65_c64.map");
 
     /// Each compiler's `size` sits beside it, with the same prefix.
     #[test]
@@ -450,5 +605,40 @@ mod tests {
                 bss: 0xA298 - 0x9EC6
             })
         );
+    }
+
+    /// A cc65 map lists each segment with its size. The code is every
+    /// segment the program is loaded with that isn't data: the BASIC line
+    /// that starts it, the start-up code, the code, the constants and the
+    /// code that runs once. Data is DATA and INIT. The zero page and the
+    /// file's load address aren't in the program's memory, and BSS here
+    /// sits wholly over the code that runs once, so it takes no more.
+    #[test]
+    fn reads_a_cc65_map() {
+        assert_eq!(
+            cc65_sizes(CL65_C64_MAP),
+            Some(Built {
+                code: 0x00C + 0x033 + 0x51A + 0x060 + 0x0A4,
+                data: 0x071 + 0x02E,
+                bss: 0
+            })
+        );
+    }
+
+    /// BSS past the end of what's loaded takes memory of its own.
+    #[test]
+    fn counts_the_bss_past_what_a_cc65_program_loads() {
+        let map = CL65_C64_MAP.replace(
+            "BSS                   000E59  000E5F  000007  00001",
+            "BSS                   000E59  000FFF  0001A7  00001",
+        );
+
+        assert_eq!(cc65_sizes(&map).map(|built| built.bss), Some(0xFFF - 0xEFC));
+    }
+
+    /// A map with no segment list has nothing to read.
+    #[test]
+    fn needs_a_segment_list_in_a_cc65_map() {
+        assert_eq!(cc65_sizes("Modules list:\n-------------\n"), None);
     }
 }
