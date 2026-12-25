@@ -1171,7 +1171,10 @@ program can answer some other way. `std.socket_server` sends the file with the
 machine's `sendfile` where it has one. The adapter answers a request
 that's broken with 400, one too large for its fields with 413 and one
 that's too slow with 408, then closes the connection, so Croft code never
-sees it. The adapter module `std.socket_server` uses POSIX sockets, and fills these
+sees it. Before it closes, it reads and throws away what the client still
+sends, for up to half a second and 256 KB, since closing with part of the
+request unread would reset the connection and the client could lose the
+answer. The adapter module `std.socket_server` uses POSIX sockets, and fills these
 ports on a target built for the machine Croft runs on. It keeps its
 connections in its C, so a target takes all of these ports from it or none. How long a client
 gets to send a request, to send the next one on an open connection and to
