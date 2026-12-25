@@ -157,6 +157,57 @@ fn refuses_requests_it_cant_hand_out() {
     assert!(exchange(&server, &long).starts_with("HTTP/1.1 431 "));
 }
 
+/// A client sending a request far too long, as most clients do, sends all
+/// of it before it reads the answer. The server refuses it with most of it
+/// still to come, and it must take the rest before it closes: closing with
+/// bytes unread resets the connection, so the client's next write fails
+/// and it never reads the 413 or 431 waiting for it.
+#[test]
+fn refuses_a_long_request_without_losing_the_answer() {
+    let Some(server) = start("refuses_long") else {
+        return;
+    };
+
+    let filler = "a".repeat(128 * 1024);
+    let requests = [
+        (
+            format!(
+                "POST / HTTP/1.1\r\nContent-Length: {}\r\n\r\n{filler}",
+                filler.len()
+            ),
+            "413 Content Too Large",
+        ),
+        (
+            format!("GET / HTTP/1.1\r\nX-Long: {filler}\r\n\r\n"),
+            "431 Request Header Fields Too Large",
+        ),
+    ];
+
+    for (request, status) in requests {
+        let mut stream = connect(&server);
+        let (first, rest) = request.as_bytes().split_at(request.len() / 2);
+
+        stream.write_all(first).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+
+        // Others are answered while the server waits for the rest.
+        let other = exchange(&server, "GET /echo HTTP/1.1\r\nConnection: close\r\n\r\n");
+
+        assert!(other.starts_with("HTTP/1.1 200 OK\r\n"), "{other}");
+
+        let sent = stream.write_all(rest);
+
+        assert!(sent.is_ok(), "{status}: sending the rest failed: {sent:?}");
+
+        let answer = read_all(&mut stream);
+
+        assert!(
+            answer.starts_with(&format!("HTTP/1.1 {status}\r\n")),
+            "{status} got {answer:?}"
+        );
+    }
+}
+
 /// A client that sends part of a request and stops gets 408 once
 /// `request_timeout` has passed, and other clients are answered meanwhile.
 #[test]
